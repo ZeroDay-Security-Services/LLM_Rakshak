@@ -9,6 +9,7 @@ const csp = [
 const nextConfig = {
   output: "standalone",
   poweredByHeader: false,
+  allowedDevOrigins: ["127.0.0.1", "localhost"],
   async rewrites() { return [{ source: "/api/:path*", destination: `${backend}/api/:path*` }]; },
   async headers() {
     return [{ source: "/:path*", headers: [

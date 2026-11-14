@@ -21,7 +21,6 @@ class RegisterIn(BaseModel):
 class LoginIn(BaseModel):
     email: EmailStr
     password: str = Field(max_length=128)
-    totp_code: str | None = Field(default=None, max_length=8)
 
 
 class TokenIn(BaseModel):
@@ -40,11 +39,6 @@ class ResetIn(BaseModel):
 class ChangePasswordIn(BaseModel):
     current_password: str = Field(max_length=128)
     new_password: str = Field(max_length=128)
-
-
-class CodeIn(BaseModel):
-    code: str = Field(max_length=8)
-    password: str | None = Field(default=None, max_length=128)
 
 
 class ProfileIn(BaseModel):

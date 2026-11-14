@@ -8,7 +8,7 @@ from .util import now
 
 ACCESS, REFRESH, CSRF = "lg_access", "lg_refresh", "lg_csrf"
 SAFE = {"GET", "HEAD", "OPTIONS"}
-HIDDEN_USER = {"password_hash", "totp_secret_enc", "totp_pending_enc", "avatar", "avatar_ct", "last_totp_step", "failed_attempts", "locked_until"}
+HIDDEN_USER = {"password_hash", "totp_secret_enc", "totp_pending_enc", "avatar", "avatar_ct", "last_totp_step", "mfa_enabled", "failed_attempts", "locked_until"}
 
 
 @dataclass

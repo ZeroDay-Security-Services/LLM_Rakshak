@@ -1,10 +1,11 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 import { Toaster } from "sonner";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3100"),
   title: { default: "ZeroDay's LLM Rakshak — AI security assessment", template: "%s · ZeroDay's LLM Rakshak" },
   description: "Expose AI vulnerabilities before attackers do. Evidence-aware prompt-injection, jailbreak, leakage, tool-call and agentic security assessments with defensible reporting.",
   applicationName: "ZeroDay's LLM Rakshak",
@@ -19,7 +20,35 @@ export const metadata: Metadata = {
   },
 };
 
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: [
+    { media: "(prefers-color-scheme: dark)", color: "#080d15" },
+    { media: "(prefers-color-scheme: light)", color: "#f8fafc" },
+  ],
+};
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
-  return <html lang="en" className={`dark ${GeistSans.variable} ${GeistMono.variable}`} suppressHydrationWarning>
-    <body className="font-sans">{children}<Toaster theme="dark" position="bottom-right" toastOptions={{ style: { background: "hsl(var(--card))", border: "1px solid hsl(var(--border))", color: "hsl(var(--foreground))" } }} /></body></html>;
+  return (
+    <html lang="en" className={`dark ${GeistSans.variable} ${GeistMono.variable}`} suppressHydrationWarning>
+      <body className="min-h-screen font-sans">
+        {children}
+        <Toaster
+          theme="dark"
+          position="bottom-right"
+          richColors
+          closeButton
+          toastOptions={{
+            classNames: {
+              toast: "border border-border bg-card text-card-foreground shadow-lg",
+              description: "text-muted-foreground",
+              actionButton: "bg-primary text-primary-foreground",
+              cancelButton: "bg-secondary text-secondary-foreground",
+            },
+          }}
+        />
+      </body>
+    </html>
+  );
 }

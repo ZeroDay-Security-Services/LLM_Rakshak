@@ -15,7 +15,7 @@ async def create_admin(email: str, name: str, role: str, password: str):
     if await db().users.find_one({"email": email}):
         raise SystemExit("User already exists")
     u = await db().users.insert_one({"email": email, "name": name, "password_hash": security.hash_password(password), "role": role, "is_active": True, "email_verified": True,
-                                     "mfa_enabled": False, "failed_attempts": 0, "created_at": t, "preferences": {"theme": "dark", "timezone": "UTC"}})
+                                     "failed_attempts": 0, "created_at": t, "preferences": {"theme": "dark", "timezone": "UTC"}})
     o = await db().organizations.insert_one({"name": f"{name}'s workspace", "slug": "admin-" + security.new_token(4)[0][:6].lower(), "owner_id": u.inserted_id, "created_at": t})
     await db().organization_members.insert_one({"org_id": o.inserted_id, "user_id": u.inserted_id, "role": "owner", "created_at": t})
     await db().subscriptions.insert_one({"org_id": o.inserted_id, "plan": "enterprise", "status": "active", "provider": "admin", "created_at": t})

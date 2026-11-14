@@ -1,9 +1,9 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
-import { toast } from "sonner";
-import { Button, Card, CardContent, CardHeader, CardTitle, CardDescription, Field, Input } from "@/components/ui/primitives";
+import { Suspense, useRef, useState } from "react";
+import { CheckCircle2 } from "lucide-react";
+import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Field, Input } from "@/components/ui/primitives";
 import { PasswordField } from "@/components/password-field";
 import { ErrorNote } from "@/components/shared";
 import { api, ApiError } from "@/lib/api";
@@ -11,28 +11,106 @@ import { api, ApiError } from "@/lib/api";
 function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
-  const [email, setEmail] = useState(""); const [password, setPassword] = useState(""); const [code, setCode] = useState("");
-  const [mfa, setMfa] = useState(false); const [err, setErr] = useState<ApiError | null>(null); const [busy, setBusy] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [err, setErr] = useState<ApiError | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
   const registered = params.get("registered") === "1";
-  async function submit(e: React.FormEvent) {
-    e.preventDefault(); setBusy(true); setErr(null);
-    try { await api("/auth/login", { method: "POST", body: { email, password, totp_code: mfa ? code : undefined } }); router.replace("/dashboard"); }
-    catch (x) {
-      const er = x as ApiError;
-      if (er.status === 401 && er.headers?.get("x-mfa-required")) { setMfa(true); toast.info("Enter the 6-digit code from your authenticator app"); }
-      else { setErr(er); }
-    } finally { setBusy(false); }
+  const reset = params.get("reset") === "1";
+
+  function validate() {
+    const next: Record<string, string> = {};
+    if (!email.trim()) next.email = "Enter your email address.";
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) next.email = "Enter a valid email address.";
+    if (!password) next.password = "Enter your password.";
+    setFieldErrors(next);
+    return Object.keys(next).length === 0;
   }
-  return <Card><CardHeader><CardTitle className="text-base">Sign in</CardTitle><CardDescription>Welcome back to ZeroDay&apos;s LLM Rakshak.</CardDescription></CardHeader>
-    <CardContent><form onSubmit={submit} className="space-y-4" noValidate>
-      {registered && <p className="rounded-md bg-success/10 px-3 py-2 text-sm text-success">Account created — sign in to get started.</p>}
-      <ErrorNote error={err} />
-      <Field label="Email"><Input id="email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required disabled={mfa} /></Field>
-      <Field label="Password"><PasswordField id="password" value={password} onChange={setPassword} autoComplete="current-password" /></Field>
-      {mfa && <Field label="Authentication code"><Input inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} autoFocus required /></Field>}
-      <Button type="submit" className="w-full" loading={busy}>{mfa ? "Verify & sign in" : "Sign in"}</Button>
-      <div className="flex justify-between text-xs"><Link href="/forgot-password" className="text-primary hover:underline">Forgot password?</Link><Link href="/register" className="text-muted-foreground hover:text-foreground">Create an account</Link></div>
-    </form></CardContent></Card>;
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setErr(null);
+    if (!validate()) return;
+    setBusy(true);
+    try {
+      await api("/auth/login", { method: "POST", body: { email: email.trim(), password } });
+      router.replace("/dashboard");
+      router.refresh();
+    } catch (x) {
+      const er = x as ApiError;
+      setErr(er);
+      if (er.errors?.length) {
+        setFieldErrors(Object.fromEntries(er.errors.map((f) => [f.field, f.message])));
+        const first = er.errors[0]?.field;
+        if (first) document.getElementById(first)?.focus();
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card className="shadow-lg">
+      <CardHeader>
+        <CardTitle className="text-xl">Sign in</CardTitle>
+        <CardDescription>Welcome back to ZeroDay&apos;s LLM Rakshak.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form ref={formRef} onSubmit={submit} className="space-y-4" noValidate>
+          {registered && (
+            <p role="status" className="flex items-start gap-2 rounded-lg border border-success/30 bg-success/10 px-3 py-2.5 text-sm text-success">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+              Account created — sign in to get started.
+            </p>
+          )}
+          {reset && (
+            <p role="status" className="flex items-start gap-2 rounded-lg border border-success/30 bg-success/10 px-3 py-2.5 text-sm text-success">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+              Password updated — sign in with your new password.
+            </p>
+          )}
+          <ErrorNote error={err} onRetry={err?.kind === "network" || err?.kind === "timeout" || err?.kind === "unavailable" ? () => formRef.current?.requestSubmit() : undefined} />
+          <Field label="Email" htmlFor="email" error={fieldErrors.email}>
+            <Input
+              id="email"
+              type="email"
+              autoComplete="username"
+              inputMode="email"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+              autoFocus
+              disabled={busy}
+            />
+          </Field>
+          <Field label="Password" htmlFor="password" error={fieldErrors.password}>
+            <PasswordField id="password" value={password} onChange={setPassword} autoComplete="current-password" invalid={!!fieldErrors.password} />
+          </Field>
+          <Button type="submit" className="w-full" size="lg" loading={busy} disabled={busy}>
+            Sign in
+          </Button>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <Link href="/forgot-password" className="font-medium text-primary hover:underline">Forgot password?</Link>
+            <span className="text-muted-foreground">
+              New here?{" "}
+              <Link href="/register" className="font-medium text-primary hover:underline">Create an account</Link>
+            </span>
+          </div>
+        </form>
+      </CardContent>
+    </Card>
+  );
 }
 
-export default function Login() { return <Suspense><LoginForm /></Suspense>; }
+export default function Login() {
+  return (
+    <Suspense>
+      <LoginForm />
+    </Suspense>
+  );
+}

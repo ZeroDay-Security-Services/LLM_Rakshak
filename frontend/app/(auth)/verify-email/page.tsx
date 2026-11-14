@@ -1,17 +1,25 @@
-"use client";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useRef, useState } from "react";
-import { CheckCircle2, Loader2, XCircle } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/primitives";
-import { api } from "@/lib/api";
+import { CheckCircle2 } from "lucide-react";
+import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/primitives";
 
-function Verify() {
-  const token = useSearchParams().get("token"); const [s, setS] = useState<"loading" | "ok" | "bad">("loading"); const ran = useRef(false);
-  useEffect(() => { if (ran.current) return; ran.current = true; if (!token) return setS("bad"); api("/auth/verify-email", { method: "POST", body: { token } }).then(() => setS("ok")).catch(() => setS("bad")); }, [token]);
-  return <Card><CardContent className="space-y-3 p-8 text-center">
-    {s === "loading" && <><Loader2 className="mx-auto h-8 w-8 animate-spin text-primary" /><p className="text-sm">Verifying your email…</p></>}
-    {s === "ok" && <><CheckCircle2 className="mx-auto h-8 w-8 text-success" /><p className="font-medium">Email verified</p><Link href="/login" className="text-sm text-primary hover:underline">Continue to sign in</Link></>}
-    {s === "bad" && <><XCircle className="mx-auto h-8 w-8 text-danger" /><p className="font-medium">This link is invalid or has expired</p><Link href="/login" className="text-sm text-primary hover:underline">Back to sign in</Link></>}</CardContent></Card>;
+export const metadata = { title: "Email verification" };
+
+export default function Page() {
+  return (
+    <Card className="shadow-lg">
+      <CardHeader>
+        <CardTitle className="text-xl">No verification step needed</CardTitle>
+        <CardDescription>Email verification is not required for ZeroDay&apos;s LLM Rakshak accounts.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="flex items-start gap-3 rounded-lg border border-success/30 bg-success/10 px-3.5 py-3 text-sm text-success">
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          <p>Your account is active as soon as it is created. Sign in with your email and password to get started.</p>
+        </div>
+        <Button asChild className="w-full">
+          <Link href="/login">Continue to sign in</Link>
+        </Button>
+      </CardContent>
+    </Card>
+  );
 }
-export default function Page() { return <Suspense><Verify /></Suspense>; }

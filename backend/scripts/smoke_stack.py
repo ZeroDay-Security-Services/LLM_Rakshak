@@ -1,7 +1,7 @@
 """Integrated smoke test: Next.js (production server) -> rewrite proxy -> FastAPI -> MongoDB/Redis.
 Run from backend/:  python scripts/smoke_stack.py   (needs `npm run build` in ../frontend, mongod, redis)"""
 import os, secrets, socket, subprocess, sys, time
-import httpx, pymongo, pyotp
+import httpx, pymongo
 from cryptography.fernet import Fernet
 
 def port():
@@ -41,11 +41,10 @@ try:
     me = c.get("/api/auth/me"); assert me.status_code == 200 and me.json()["user"]["email"] == "ui@example.com" and me.json()["plan"]["name"] == "free"
     assert c.post("/api/auth/logout-all").status_code == 403, "CSRF enforced through proxy"
     t = c.cookies.get("lg_csrf"); assert c.post("/api/models", json={}, headers={"X-CSRF-Token": t}).status_code == 422
-    sec = c.post("/api/auth/mfa/setup", headers={"X-CSRF-Token": t}).json()["secret"]
-    assert c.post("/api/auth/mfa/enable", json={"code": pyotp.TOTP(sec).now()}, headers={"X-CSRF-Token": t}).status_code == 200
+    assert c.post("/api/auth/mfa/setup", headers={"X-CSRF-Token": t}).status_code == 404, "MFA endpoints removed"
     r = httpx.post(f"http://127.0.0.1:{web}/api/auth/login", json={"email": "ui@example.com", "password": pw})
-    assert r.status_code == 401 and r.headers.get("x-mfa-required") == "true", "MFA header survives proxy (login UI relies on it)"
+    assert r.status_code == 200 and "x-mfa-required" not in r.headers, "single-step login through proxy"
     d = c.get("/api/dashboard").json(); assert d["empty"] is True
-    print("STACK SMOKE OK: landing/SSR pages, CSP headers, proxy, cookies, CSRF, MFA header, dashboard empty-state")
+    print("STACK SMOKE OK: landing/SSR pages, CSP headers, proxy, cookies, CSRF, single-step login, dashboard empty-state")
 finally:
     for p in procs: p.terminate()

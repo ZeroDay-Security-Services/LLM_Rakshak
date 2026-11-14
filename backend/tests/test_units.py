@@ -30,16 +30,6 @@ def test_encryption_roundtrip_and_key_rotation(monkeypatch):
     assert security.mask_secret("sk-abcdefghijklmnop") == "sk-…mnop"
 
 
-def test_totp_replay_protection():
-    sec = security.new_totp_secret()
-    import pyotp, time
-    code = pyotp.TOTP(sec).now()
-    step = security.totp_step_if_valid(sec, code)
-    assert step and security.totp_step_if_valid(sec, code, last_step=step) is None
-    assert security.totp_step_if_valid(sec, "12345") is None
-    assert security.totp_step_if_valid(sec, "abc") is None
-
-
 def test_cvss_reference_values():
     assert base_score("CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H") == 9.8
     assert base_score("CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:L/I:N/A:N") == 4.3

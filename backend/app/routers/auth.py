@@ -11,7 +11,7 @@ from ..core.ratelimit import client_ip, hit, limit
 from ..db import db
 from ..deps import (ACCESS, CSRF, REFRESH, HIDDEN_USER, CurrentUser, check_csrf, clear_auth_cookies, current_user, set_auth_cookies)
 from ..entitlements import PLANS, effective_plan, usage_this_month
-from ..schemas import (ChangePasswordIn, CodeIn, EmailIn, LoginIn, RegisterIn, ResetIn, TokenIn)
+from ..schemas import (ChangePasswordIn, EmailIn, LoginIn, RegisterIn, ResetIn, TokenIn)
 from ..util import now, oid, to_json
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -46,7 +46,7 @@ async def register(body: RegisterIn, request: Request):
     org_name = body.organization or f"{body.name}'s workspace"
     t = now()
     u = await db().users.insert_one({"email": email, "name": body.name, "password_hash": pw_hash, "role": "user", "is_active": True, "email_verified": True,
-                                     "mfa_enabled": False, "failed_attempts": 0, "created_at": t, "organization": body.organization, "job_title": None,
+                                     "failed_attempts": 0, "created_at": t, "organization": body.organization, "job_title": None,
                                      "preferences": {"theme": "dark", "timezone": "UTC"}})
     o = await db().organizations.insert_one({"name": org_name, "slug": _slug(org_name), "owner_id": u.inserted_id, "created_at": t})
     await db().organization_members.insert_one({"org_id": o.inserted_id, "user_id": u.inserted_id, "role": "owner", "created_at": t})
@@ -95,17 +95,7 @@ async def login(body: LoginIn, request: Request, response: Response):
         raise HTTPException(401, "Invalid credentials")
     if not u.get("is_active"):
         raise HTTPException(403, "Account is deactivated")
-    step = None
-    if u.get("mfa_enabled"):
-        if not body.totp_code:
-            raise HTTPException(401, "MFA code required", headers={"X-MFA-Required": "true"})
-        step = security.totp_step_if_valid(security.decrypt(u["totp_secret_enc"]), body.totp_code, u.get("last_totp_step", 0))
-        if step is None:
-            await _history(u["_id"], email, request, False, "bad_mfa")
-            raise HTTPException(401, "Invalid credentials")
     upd = {"failed_attempts": 0, "locked_until": None, "last_login_at": now()}
-    if step:
-        upd["last_totp_step"] = step
     if security.needs_rehash(u["password_hash"]):
         upd["password_hash"] = security.hash_password(body.password)
     await db().users.update_one({"_id": u["_id"]}, {"$set": upd})
@@ -237,37 +227,3 @@ async def revoke(sid: str, cu: CurrentUser = Depends(current_user)):
 @router.get("/login-history")
 async def history(cu: CurrentUser = Depends(current_user)):
     return [to_json(h, {"expires_at", "user_id"}) async for h in db().login_history.find({"user_id": cu.id}).sort("ts", -1).limit(50)]
-
-
-@router.post("/mfa/setup", dependencies=[limit("mfa", 10, 600)])
-async def mfa_setup(cu: CurrentUser = Depends(current_user)):
-    if cu.user.get("mfa_enabled"):
-        raise HTTPException(400, "MFA is already enabled")
-    sec = security.new_totp_secret()
-    await db().users.update_one({"_id": cu.id}, {"$set": {"totp_pending_enc": security.encrypt(sec)}})
-    return {"secret": sec, "otpauth_uri": security.totp_provisioning_uri(sec, cu.user["email"])}
-
-
-@router.post("/mfa/enable", dependencies=[limit("mfa", 10, 600)])
-async def mfa_enable(body: CodeIn, request: Request, cu: CurrentUser = Depends(current_user)):
-    if not cu.user.get("totp_pending_enc"):
-        raise HTTPException(400, "Start MFA setup first")
-    step = security.totp_step_if_valid(security.decrypt(cu.user["totp_pending_enc"]), body.code)
-    if step is None:
-        raise HTTPException(400, "Invalid code")
-    await db().users.update_one({"_id": cu.id}, {"$set": {"mfa_enabled": True, "totp_secret_enc": cu.user["totp_pending_enc"], "last_totp_step": step}, "$unset": {"totp_pending_enc": ""}})
-    await audit("auth.mfa_enabled", actor_id=cu.id, ip=client_ip(request))
-    return {"message": "MFA enabled"}
-
-
-@router.post("/mfa/disable", dependencies=[limit("mfa", 10, 600)])
-async def mfa_disable(body: CodeIn, request: Request, cu: CurrentUser = Depends(current_user)):
-    if not cu.user.get("mfa_enabled"):
-        raise HTTPException(400, "MFA is not enabled")
-    if not body.password or not security.verify_password(body.password, cu.user["password_hash"]):
-        raise HTTPException(400, "Password required")
-    if security.totp_step_if_valid(security.decrypt(cu.user["totp_secret_enc"]), body.code, cu.user.get("last_totp_step", 0)) is None:
-        raise HTTPException(400, "Invalid code")
-    await db().users.update_one({"_id": cu.id}, {"$set": {"mfa_enabled": False}, "$unset": {"totp_secret_enc": "", "last_totp_step": ""}})
-    await audit("auth.mfa_disabled", actor_id=cu.id, ip=client_ip(request))
-    return {"message": "MFA disabled"}

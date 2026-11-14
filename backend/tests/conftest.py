@@ -92,8 +92,6 @@ async def make_user(app, email: str, role: str = "user", name="Test User") -> Cl
     cl = Client(app)
     r = await cl.post("/api/auth/register", json={"email": email, "password": PW, "name": name})
     assert r.status_code == 202, r.text
-    tok = EMAILS[-1][2].split("token=")[1].strip().split()[0]
-    assert (await cl.post("/api/auth/verify-email", json={"token": tok})).status_code == 200
     if role != "user":
         await db().users.update_one({"email": email}, {"$set": {"role": role}})
     r = await cl.post("/api/auth/login", json={"email": email, "password": PW})
@@ -114,7 +112,7 @@ async def _create_admin_noclose(email, role):
     from app.core import security
     from app.util import now
     t = now()
-    u = await db().users.insert_one({"email": email, "name": "Root", "password_hash": security.hash_password(PW), "role": role, "is_active": True, "email_verified": True, "mfa_enabled": False, "failed_attempts": 0, "created_at": t})
+    u = await db().users.insert_one({"email": email, "name": "Root", "password_hash": security.hash_password(PW), "role": role, "is_active": True, "email_verified": True, "failed_attempts": 0, "created_at": t})
     o = await db().organizations.insert_one({"name": "Root org", "slug": "root-" + email[:3], "owner_id": u.inserted_id, "created_at": t})
     await db().organization_members.insert_one({"org_id": o.inserted_id, "user_id": u.inserted_id, "role": "owner", "created_at": t})
     await db().subscriptions.insert_one({"org_id": o.inserted_id, "plan": "enterprise", "status": "active", "provider": "admin", "created_at": t})

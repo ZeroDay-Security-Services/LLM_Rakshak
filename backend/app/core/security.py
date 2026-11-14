@@ -1,6 +1,5 @@
-import hashlib, hmac, re, secrets, time
+import hashlib, hmac, re, secrets
 from datetime import datetime, timedelta, timezone
-import pyotp
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError, InvalidHashError
 from cryptography.fernet import Fernet, MultiFernet, InvalidToken
@@ -87,26 +86,6 @@ def mask_secret(secret: str) -> str:
     if len(secret) <= 8:
         return "•" * len(secret)
     return f"{secret[:3]}…{secret[-4:]}"
-
-
-def new_totp_secret() -> str:
-    return pyotp.random_base32()
-
-
-def totp_provisioning_uri(secret: str, email: str) -> str:
-    return pyotp.TOTP(secret).provisioning_uri(name=email, issuer_name="ZeroDay's LLM Rakshak")
-
-
-def totp_step_if_valid(secret: str, code: str, last_step: int = 0) -> int | None:
-    """Returns the matched time-step (for replay protection) or None."""
-    if not re.fullmatch(r"\d{6}", code or ""):
-        return None
-    t = pyotp.TOTP(secret)
-    now_step = int(time.time() // 30)
-    for step in (now_step - 1, now_step, now_step + 1):
-        if step > last_step and hmac.compare_digest(t.at(step * 30), code):
-            return step
-    return None
 
 
 def csrf_token() -> str:

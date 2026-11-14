@@ -1,22 +1,16 @@
-import pyotp
 from app.db import db
 from tests.conftest import EMAILS, PW, Client, make_user
 
 
-async def test_register_enumeration_safe_verify_login_cookies(app, anon):
+async def test_register_enumeration_safe_login_without_verification(app, anon):
     body = {"email": "a1@example.com", "password": PW, "name": "A One"}
     r1 = await anon.post("/api/auth/register", json=body)
     r2 = await anon.post("/api/auth/register", json=body)          # duplicate: identical response
     assert r1.status_code == r2.status_code == 202 and r1.json() == r2.json()
     u = await db().users.find_one({"email": "a1@example.com"})
-    assert u["password_hash"].startswith("$argon2id$") and u["email_verified"] is False
+    assert u["password_hash"].startswith("$argon2id$") and u["email_verified"] is True
     r = await anon.post("/api/auth/login", json={"email": "a1@example.com", "password": PW})
-    assert r.status_code == 403                                      # unverified
-    tok = [e for e in EMAILS if "verify-email" in e[2]][0][2].split("token=")[1].split()[0]
-    assert (await anon.post("/api/auth/verify-email", json={"token": tok})).status_code == 200
-    assert (await anon.post("/api/auth/verify-email", json={"token": tok})).status_code == 400   # single use
-    r = await anon.post("/api/auth/login", json={"email": "a1@example.com", "password": PW})
-    assert r.status_code == 200
+    assert r.status_code == 200                                      # no verification step blocks sign-in
     sc = " ".join(r.headers.get_list("set-cookie")).lower()
     assert "lg_access=" in sc and "httponly" in sc and "lg_refresh=" in sc and "path=/api/auth" in sc and "samesite=lax" in sc
     assert "password_hash" not in r.text
@@ -90,24 +84,13 @@ async def test_logout_invalidates_session_and_password_reset_revokes_all(app, an
     assert (await anon.get("/api/auth/me")).status_code == 401
 
 
-async def test_mfa_totp_flow_with_replay_protection(app):
-    cl = await make_user(app, "mfa@example.com")
-    s = (await cl.post("/api/auth/mfa/setup")).json()
-    assert (await cl.post("/api/auth/mfa/enable", json={"code": "000000"})).status_code == 400
-    code = pyotp.TOTP(s["secret"]).now()
-    assert (await cl.post("/api/auth/mfa/enable", json={"code": code})).status_code == 200
-    u = await db().users.find_one({"email": "mfa@example.com"})
-    assert s["secret"] not in str(u)                                     # TOTP secret encrypted at rest
+async def test_mfa_is_removed_and_legacy_flags_do_not_block_login(app):
+    await make_user(app, "mfa@example.com")
+    await db().users.update_one({"email": "mfa@example.com"}, {"$set": {"mfa_enabled": True, "totp_secret_enc": "legacy"}})
     fresh = Client(app)
     r = await fresh.post("/api/auth/login", json={"email": "mfa@example.com", "password": PW})
-    assert r.status_code == 401 and r.headers.get("x-mfa-required") == "true"
-    r = await fresh.post("/api/auth/login", json={"email": "mfa@example.com", "password": PW, "totp_code": code})
-    assert r.status_code == 401                                          # same code as enrolment => replay rejected
-    t = pyotp.TOTP(s["secret"])
-    import time
-    nxt = t.at(int(time.time()) + 30)
-    r = await fresh.post("/api/auth/login", json={"email": "mfa@example.com", "password": PW, "totp_code": nxt})
-    assert r.status_code == 200
+    assert r.status_code == 200 and "x-mfa-required" not in r.headers
+    assert (await fresh.post("/api/auth/mfa/setup")).status_code == 404
 
 
 async def test_sessions_list_and_revoke_and_history(app):

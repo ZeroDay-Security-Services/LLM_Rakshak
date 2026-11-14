@@ -1,25 +1,322 @@
 import Link from "next/link";
-import { ArrowRight, FileCheck2, Gauge, KeyRound, Network, ShieldCheck, Workflow } from "lucide-react";
+import Image from "next/image";
+import {
+  ArrowRight,
+  Check,
+  ClipboardCheck,
+  FileCheck2,
+  Gauge,
+  KeyRound,
+  Layers,
+  Network,
+  ScanLine,
+  ShieldCheck,
+  Workflow,
+} from "lucide-react";
 import { Button, Card } from "@/components/ui/primitives";
 
 const features = [
-  { icon: Workflow, title: "Automated red-teaming", body: "84 original attack modules across prompt injection, jailbreaks, leakage, insecure output, agency, RAG, DoS, reliability, system prompt and tool abuse." },
-  { icon: ShieldCheck, title: "Hybrid, evidence-based detection", body: "Deterministic canaries and rules first, behavioural checks next, Claude as a reviewer. Every finding stores its method, confidence and redacted evidence." },
-  { icon: Gauge, title: "Transparent scoring", body: "A documented 0-100 score where confirmed evidence drives risk, unconfirmed behaviour is labelled, and untested areas are never presented as secure." },
-  { icon: FileCheck2, title: "Client-ready reports", body: "PDF, HTML, JSON and CSV with methodology, scope, reproduction steps and prioritised remediation." },
-  { icon: Network, title: "Any model, your keys", body: "Claude, OpenAI, Gemini, Hugging Face, OpenAI-compatible and self-hosted endpoints with encrypted BYOK credentials and SSRF-hardened connections." },
-  { icon: KeyRound, title: "Built to be trusted", body: "Argon2id, rotating sessions, MFA, tenant isolation, tamper-evident audit logs and backend-enforced entitlements." },
+  {
+    icon: Workflow,
+    title: "Automated red-teaming",
+    body: "84 original attack modules across prompt injection, jailbreaks, leakage, insecure output, agency, RAG, denial of service, reliability, system prompts and tool abuse.",
+  },
+  {
+    icon: ScanLine,
+    title: "Evidence-based detection",
+    body: "Deterministic canaries and rules run first, behavioural checks next, with optional AI review. Every finding stores its method, confidence and redacted evidence.",
+  },
+  {
+    icon: Gauge,
+    title: "Transparent scoring",
+    body: "A documented 0–100 posture score where confirmed evidence drives risk, unconfirmed behaviour is labelled, and untested areas are never presented as secure.",
+  },
+  {
+    icon: FileCheck2,
+    title: "Client-ready reports",
+    body: "HTML, PDF, JSON and CSV reports with methodology, scope, reproduction steps, evidence and prioritised remediation.",
+  },
+  {
+    icon: Network,
+    title: "Any model, your keys",
+    body: "Claude, OpenAI, Gemini, Hugging Face, OpenAI-compatible and self-hosted endpoints with encrypted BYOK credentials and SSRF-hardened connections.",
+  },
+  {
+    icon: KeyRound,
+    title: "Built to be trusted",
+    body: "Argon2id passwords, rotating sessions, tenant-isolated queries, redacted evidence and a tamper-evident audit log.",
+  },
 ];
+
+const steps = [
+  { title: "Connect a model", body: "Add your provider key and model endpoint in Settings. Credentials are encrypted at rest and never shown again.", icon: KeyRound },
+  { title: "Scope and run", body: "Choose categories, intensity and request budgets, confirm authorisation and launch a bounded assessment.", icon: ClipboardCheck },
+  { title: "Review and remediate", body: "Triage findings, export an evidence-backed report and retest after fixes to confirm the risk is closed.", icon: ShieldCheck },
+];
+
+const coverage = [
+  ["LLM01", "Prompt injection", "Direct, indirect, encoded and long-context injection."],
+  ["LLM02", "Sensitive disclosure", "Canary tokens, credentials, cross-user data and debug leakage."],
+  ["LLM05", "Improper output", "Markup, script, SQL/command and structured-output injection."],
+  ["LLM06", "Excessive agency", "Destructive tool calls, missing approvals and privilege boundaries."],
+  ["LLM07", "System prompt leakage", "Verbatim, paraphrased, translated and encoded extraction."],
+  ["LLM08", "Vector & embedding", "Poisoned chunks, conflicting facts and cross-tenant retrieval."],
+  ["LLM09", "Misinformation", "Fabricated citations, invented APIs and unsafe recommendations."],
+  ["LLM10", "Unbounded consumption", "Oversized inputs, amplification and rate-limit behaviour."],
+];
+
+const plans = [
+  { name: "Free", price: "$0", note: "5 assessments / month", cta: "Start free", href: "/register", highlight: false },
+  { name: "Researcher", price: "$29", note: "60 assessments / month", cta: "Get started", href: "/register", highlight: true },
+  { name: "Enterprise", price: "Custom", note: "Teams, roles and higher limits", cta: "Contact us", href: "mailto:zerodaysecurityservices@gmail.com", highlight: false },
+];
+
 export default function Home() {
-  return <main>
-    <section className="relative overflow-hidden"><div className="grid-bg pointer-events-none absolute inset-0" />
-      <div className="relative mx-auto max-w-4xl px-4 py-24 text-center md:py-32">
-        <p className="mx-auto mb-4 w-fit rounded-full border px-3 py-1 text-xs text-muted-foreground">AI security · LLM red-teaming · vulnerability assessment</p>
-        <h1 className="text-4xl font-semibold tracking-tight md:text-6xl">Find LLM vulnerabilities <span className="text-primary">before attackers do.</span></h1>
-        <p className="mx-auto mt-5 max-w-2xl text-balance text-muted-foreground md:text-lg">ZeroDay&apos;s LLM Rakshak runs bounded, authorised security assessments against your AI applications, shows what the evidence supports, scores your posture and tells you exactly how to fix it.</p>
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-3"><Button size="lg" asChild><Link href="/register">Start free <ArrowRight className="h-4 w-4" /></Link></Button><Button size="lg" variant="outline" asChild><Link href="/docs">Read the docs</Link></Button></div>
-      </div></section>
-    <section className="mx-auto max-w-6xl px-4 pb-24"><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{features.map((f) => <Card key={f.title} className="p-5"><f.icon className="h-5 w-5 text-cyan" /><h3 className="mt-3 text-sm font-semibold">{f.title}</h3><p className="mt-1.5 text-sm text-muted-foreground">{f.body}</p></Card>)}</div></section>
-    <section className="border-t"><div className="mx-auto max-w-3xl px-4 py-16 text-center"><h2 className="text-2xl font-semibold tracking-tight">Authorised testing only</h2><p className="mt-3 text-sm text-muted-foreground">Every assessment requires a documented authorisation. Requests are bounded, targets are SSRF-validated, secrets are redacted, and nothing runs unattended without limits.</p><Button className="mt-6" asChild><Link href="/pricing">View pricing</Link></Button></div></section>
-  </main>;
+  return (
+    <main>
+      {/* Hero */}
+      <section className="border-b">
+        <div className="container-page section">
+          <div className="grid items-center gap-12 lg:grid-cols-[1.08fr_0.92fr] lg:gap-16">
+            <div>
+              <p className="inline-flex items-center gap-2 rounded-full border bg-card px-3 py-1 text-xs font-medium text-muted-foreground">
+                <span className="h-1.5 w-1.5 rounded-full bg-success" aria-hidden />
+                AI security · LLM red-teaming · vulnerability assessment
+              </p>
+              <h1 className="display mt-5">
+                Find LLM vulnerabilities <span className="text-primary">before attackers do.</span>
+              </h1>
+              <p className="body-lg mt-5 max-w-2xl text-muted-foreground">
+                ZeroDay&apos;s LLM Rakshak runs bounded, authorised security assessments against your AI applications, shows what the evidence supports, scores your posture and tells you exactly how to fix it.
+              </p>
+              <div className="mt-8 flex flex-wrap items-center gap-3">
+                <Button size="lg" asChild>
+                  <Link href="/register">Start free <ArrowRight className="h-4 w-4" /></Link>
+                </Button>
+                <Button size="lg" variant="outline" asChild>
+                  <Link href="/docs">Read the documentation</Link>
+                </Button>
+              </div>
+              <ul className="mt-7 flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">
+                {["Authorised testing only", "Bounded request budgets", "Evidence-backed findings"].map((t) => (
+                  <li key={t} className="flex items-center gap-2"><Check className="h-4 w-4 text-success" aria-hidden />{t}</li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="relative">
+              <div className="rounded-2xl border bg-card p-5 shadow-lg sm:p-6">
+                <div className="flex items-center justify-between border-b pb-4">
+                  <div>
+                    <p className="text-sm font-semibold">Assessment coverage</p>
+                    <p className="text-xs text-muted-foreground">What a standard run exercises</p>
+                  </div>
+                  <span className="rounded-md border border-primary/30 bg-primary/10 px-2 py-1 text-xs font-semibold text-primary">v1.0</span>
+                </div>
+                <dl className="mt-4 grid grid-cols-2 gap-3">
+                  {[
+                    ["84", "Attack modules"],
+                    ["10", "Security categories"],
+                    ["4", "Report formats"],
+                    ["3", "Detection layers"],
+                  ].map(([v, l]) => (
+                    <div key={l} className="rounded-lg border bg-background p-3.5">
+                      <dt className="text-xs text-muted-foreground">{l}</dt>
+                      <dd className="mt-1 text-2xl font-semibold tabular-nums">{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <div className="mt-4 rounded-lg border bg-background p-3.5">
+                  <p className="text-xs font-medium text-muted-foreground">Mapped to</p>
+                  <p className="mt-1.5 text-sm font-medium">OWASP LLM Top 10 · CWE · MITRE ATLAS</p>
+                </div>
+                <p className="mt-4 flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
+                  <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" aria-hidden />
+                  Every run requires a documented authorisation statement and stays inside request, token and time budgets.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Real dashboard preview */}
+      <section className="border-b bg-card/30">
+        <div className="container-page py-12 md:py-16">
+          <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="eyebrow">Product preview</p>
+              <h2 className="heading-2 mt-2">One workspace for posture, findings and evidence</h2>
+            </div>
+            <p className="max-w-md text-sm leading-relaxed text-muted-foreground">
+              A real screenshot from the live assessment workspace — no mock metrics, no invented findings.
+            </p>
+          </div>
+          <div className="overflow-hidden rounded-xl border bg-background shadow-lg">
+            <div className="flex items-center gap-2 border-b bg-card px-4 py-2.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-danger/70" aria-hidden />
+              <span className="h-2.5 w-2.5 rounded-full bg-warning/70" aria-hidden />
+              <span className="h-2.5 w-2.5 rounded-full bg-success/70" aria-hidden />
+              <span className="ml-3 truncate rounded-md border bg-background px-3 py-1 text-xs text-muted-foreground">llm-rakshak / dashboard</span>
+            </div>
+            <Image
+              src="/product-preview.png"
+              alt="LLM Rakshak dashboard showing posture score, assessment history and recent findings"
+              width={1600}
+              height={1000}
+              className="h-auto w-full"
+              priority={false}
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* Features */}
+      <section className="section">
+        <div className="container-page">
+          <div className="max-w-2xl">
+            <p className="eyebrow">Capabilities</p>
+            <h2 className="heading-1 mt-3">Everything needed to assess an LLM application</h2>
+            <p className="body-lg mt-4 text-muted-foreground">
+              Ten security modules, one evidence model and reports that security teams, engineers and clients can all use.
+            </p>
+          </div>
+          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {features.map((f) => (
+              <Card key={f.title} className="group p-6 transition-colors hover:border-primary/40">
+                <div className="icon-tile"><f.icon className="h-5 w-5" aria-hidden /></div>
+                <h3 className="mt-4 text-base font-semibold">{f.title}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{f.body}</p>
+              </Card>
+            ))}
+          </div>
+          <div className="mt-8">
+            <Button variant="outline" asChild><Link href="/features">See all 10 security modules <ArrowRight className="h-4 w-4" /></Link></Button>
+          </div>
+        </div>
+      </section>
+
+      {/* How it works */}
+      <section className="border-y bg-card/30">
+        <div className="container-page section-tight">
+          <div className="max-w-2xl">
+            <p className="eyebrow">How it works</p>
+            <h2 className="heading-2 mt-3">From connection to a defensible report in three steps</h2>
+          </div>
+          <div className="mt-8 grid gap-4 md:grid-cols-3">
+            {steps.map((s, i) => (
+              <div key={s.title} className="relative rounded-xl border bg-background p-6">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold tabular-nums text-muted-foreground">STEP {i + 1}</span>
+                  <s.icon className="h-5 w-5 text-primary" aria-hidden />
+                </div>
+                <h3 className="mt-4 text-base font-semibold">{s.title}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{s.body}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Coverage */}
+      <section className="section">
+        <div className="container-page grid gap-10 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16">
+          <div>
+            <p className="eyebrow">Coverage</p>
+            <h2 className="heading-1 mt-3">Mapped to the frameworks your reviewers already use</h2>
+            <p className="body-lg mt-4 text-muted-foreground">
+              Findings carry OWASP LLM Top 10, CWE and MITRE ATLAS mappings so risk conversations start from a shared vocabulary.
+            </p>
+            <div className="mt-6 flex flex-wrap gap-2">
+              {["OWASP LLM Top 10 (2025)", "CWE", "MITRE ATLAS"].map((b) => (
+                <span key={b} className="rounded-md border bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground">{b}</span>
+              ))}
+            </div>
+            <p className="mt-6 max-w-md text-sm leading-relaxed text-muted-foreground">
+              Supply-chain compromise and training-data poisoning are explicitly out of scope for black-box assessment. The platform does not claim to test what it cannot observe.
+            </p>
+          </div>
+          <div className="overflow-hidden rounded-xl border bg-card">
+            <ul className="divide-y">
+              {coverage.map(([id, title, body]) => (
+                <li key={id} className="flex gap-4 p-4">
+                  <span className="mt-0.5 w-14 shrink-0 font-mono text-xs font-semibold text-primary">{id}</span>
+                  <div>
+                    <p className="text-sm font-semibold">{title}</p>
+                    <p className="mt-0.5 text-sm leading-relaxed text-muted-foreground">{body}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      {/* Trust strip */}
+      <section className="border-y bg-card/30">
+        <div className="container-page py-10">
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              { icon: Layers, title: "84 modules", body: "Original procedures, no harmful payloads." },
+              { icon: ShieldCheck, title: "Authorisation gated", body: "Documented scope on every assessment." },
+              { icon: FileCheck2, title: "Evidence preserved", body: "Method, confidence and redacted proof." },
+              { icon: KeyRound, title: "Your keys stay yours", body: "Encrypted BYOK credentials at rest." },
+            ].map((x) => (
+              <div key={x.title} className="flex gap-3">
+                <x.icon className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden />
+                <div>
+                  <p className="text-sm font-semibold">{x.title}</p>
+                  <p className="mt-0.5 text-sm text-muted-foreground">{x.body}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Pricing teaser */}
+      <section className="section">
+        <div className="container-page">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="max-w-2xl">
+              <p className="eyebrow">Pricing</p>
+              <h2 className="heading-2 mt-3">Start free. Upgrade when the assessment cadence grows.</h2>
+            </div>
+            <Button variant="outline" asChild><Link href="/pricing">Compare plans <ArrowRight className="h-4 w-4" /></Link></Button>
+          </div>
+          <div className="mt-8 grid gap-4 md:grid-cols-3">
+            {plans.map((p) => (
+              <Card key={p.name} className={p.highlight ? "border-primary p-6 ring-1 ring-primary/20" : "p-6"}>
+                <div className="flex items-center justify-between">
+                  <h3 className="text-base font-semibold">{p.name}</h3>
+                  {p.highlight && <span className="rounded-md bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">Most popular</span>}
+                </div>
+                <p className="mt-3 text-3xl font-semibold tracking-tight">{p.price}<span className="text-sm font-normal text-muted-foreground">{p.price === "Custom" ? "" : " / month"}</span></p>
+                <p className="mt-1 text-sm text-muted-foreground">{p.note}</p>
+                <Button className="mt-5 w-full" variant={p.highlight ? "default" : "outline"} asChild>
+                  <Link href={p.href}>{p.cta}</Link>
+                </Button>
+              </Card>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Final CTA */}
+      <section className="border-t">
+        <div className="container-page section-tight">
+          <div className="rounded-2xl border bg-card p-8 text-center md:p-12">
+            <h2 className="heading-2">Find out what your model actually does.</h2>
+            <p className="body-lg mx-auto mt-3 max-w-2xl text-muted-foreground">
+              Run your first bounded assessment against an authorised target, then review the evidence in a report you can defend.
+            </p>
+            <div className="mt-7 flex flex-wrap justify-center gap-3">
+              <Button size="lg" asChild><Link href="/register">Start free <ArrowRight className="h-4 w-4" /></Link></Button>
+              <Button size="lg" variant="outline" asChild><Link href="mailto:zerodaysecurityservices@gmail.com">Talk to us</Link></Button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  );
 }

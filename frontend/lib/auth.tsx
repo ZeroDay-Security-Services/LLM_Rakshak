@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { api, ApiError } from "./api";
 
 export type Me = {
-  user: { id: string; email: string; name: string; role: string; organization?: string; job_title?: string; mfa_enabled: boolean; has_avatar: boolean; preferences?: any };
+  user: { id: string; email: string; name: string; role: string; organization?: string; job_title?: string; has_avatar: boolean; preferences?: any };
   organization: { id: string; name: string }; org_role: string; permissions: string[];
   plan: { name: string; label: string; tiers: string[]; report_formats: string[]; assessments_per_month: number; max_requests_per_assessment: number; ai_analysis: boolean; custom_attacks: boolean; members: number };
   usage: { assessments: number; running: number; members: number };
