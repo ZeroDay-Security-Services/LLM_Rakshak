@@ -76,7 +76,7 @@ export default function Home() {
     <main>
       {/* Hero */}
       <section className="border-b">
-        <div className="container-page section">
+        <div className="container-page pt-9 pb-16 sm:pt-11 md:pt-12 md:pb-20">
           <div className="grid items-center gap-12 lg:grid-cols-[1.08fr_0.92fr] lg:gap-16">
             <div>
               <p className="inline-flex items-center gap-2 rounded-full border bg-card px-3 py-1 text-xs font-medium text-muted-foreground">
