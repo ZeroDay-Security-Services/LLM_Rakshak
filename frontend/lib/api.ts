@@ -137,7 +137,7 @@ function messageForStatus(status: number, detail: string, headers: Headers, path
           kind: "server",
         };
       }
-      return { message: detail || `Request failed (HTTP ${status}).`, kind: "http" };
+      return { message: detail || `The server rejected the request (HTTP ${status}). Please try again.`, kind: "http" };
   }
 }
 
