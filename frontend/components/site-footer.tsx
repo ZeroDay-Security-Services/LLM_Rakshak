@@ -1,68 +1,49 @@
 import Link from "next/link";
+import { Mail } from "lucide-react";
+import { GithubIcon } from "@/components/github-icon";
 import { Logo } from "@/components/logo";
-
-const groups = [
-  {
-    title: "Product",
-    links: [
-      { href: "/features", label: "Features" },
-      { href: "/pricing", label: "Pricing" },
-      { href: "/register", label: "Get started" },
-      { href: "/login", label: "Sign in" },
-    ],
-  },
-  {
-    title: "Resources",
-    links: [
-      { href: "/docs", label: "Documentation" },
-      { href: "/docs#methodology", label: "Methodology" },
-      { href: "/docs#api", label: "API reference" },
-      { href: "/docs#security", label: "Platform security" },
-    ],
-  },
-  {
-    title: "Company",
-    links: [
-      { href: "/privacy", label: "Privacy Policy" },
-      { href: "/terms", label: "Terms of Service" },
-      { href: "mailto:zerodaysecurityservices@gmail.com", label: "Contact" },
-    ],
-  },
-];
 
 export function SiteFooter() {
   return (
     <footer className="border-t bg-card/40">
-      <div className="container-page py-12 md:py-16">
-        <div className="grid gap-10 md:grid-cols-[1.4fr_repeat(3,1fr)]">
-          <div className="max-w-sm space-y-4">
+      <div className="container-page py-10 md:py-12">
+        <div className="flex flex-col justify-between gap-8 md:flex-row md:items-start">
+          <div className="max-w-md space-y-3">
             <Logo />
             <p className="text-sm leading-relaxed text-muted-foreground">
-              Evidence-aware security assessments for LLM applications. Find prompt injection, leakage, agency and RAG weaknesses before attackers do.
+              An open-source, evidence-aware security assessment platform for LLM applications. Created and maintained by
+              Ishan Chowdhury at ZeroDay Security Services.
             </p>
-            <p className="text-sm">
-              <a href="mailto:zerodaysecurityservices@gmail.com" className="font-medium text-foreground hover:text-primary">
-                zerodaysecurityservices@gmail.com
-              </a>
-            </p>
+            <a
+              href="mailto:zerodaysecurityservices@gmail.com"
+              className="inline-flex items-center gap-2 text-sm font-medium text-foreground transition-colors hover:text-primary"
+            >
+              <Mail className="h-4 w-4" aria-hidden />
+              zerodaysecurityservices@gmail.com
+            </a>
           </div>
-          {groups.map((g) => (
-            <div key={g.title}>
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{g.title}</p>
-              <ul className="mt-3 space-y-2">
-                {g.links.map((l) => (
-                  <li key={l.href}>
-                    <Link href={l.href} className="text-sm text-muted-foreground transition-colors hover:text-foreground">
-                      {l.label}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+
+          <nav className="flex flex-wrap gap-x-6 gap-y-2 text-sm" aria-label="Footer">
+            <a
+              href="https://github.com/ZeroDay-Security-Services/LLM_Rakshak"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-2 text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <GithubIcon className="h-4 w-4" />
+              Source code
+            </a>
+            <Link href="/login" className="text-muted-foreground transition-colors hover:text-foreground">
+              Sign in
+            </Link>
+            <Link href="/register" className="text-muted-foreground transition-colors hover:text-foreground">
+              Create account
+            </Link>
+          </nav>
         </div>
-        <div className="mt-10 flex flex-col items-start justify-between gap-3 border-t pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center">
-          <p>© {new Date().getFullYear()} ZeroDay Security Services. All rights reserved.</p>
+
+        <div className="mt-8 flex flex-col items-start justify-between gap-2 border-t pt-5 text-xs text-muted-foreground sm:flex-row sm:items-center">
+          <p>© {new Date().getFullYear()} ZeroDay Security Services. Built by Ishan Chowdhury.</p>
           <p>Test only systems you own or are explicitly authorised to assess.</p>
         </div>
       </div>

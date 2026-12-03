@@ -8,12 +8,16 @@ import {
   Gauge,
   KeyRound,
   Layers,
+  Mail,
   Network,
   ScanLine,
   ShieldCheck,
   Workflow,
 } from "lucide-react";
-import { Button, Card } from "@/components/ui/primitives";
+import { GithubIcon } from "@/components/github-icon";
+import { Badge, Button, Card } from "@/components/ui/primitives";
+
+const REPO = "https://github.com/ZeroDay-Security-Services/LLM_Rakshak";
 
 const features = [
   {
@@ -65,40 +69,38 @@ const coverage = [
   ["LLM10", "Unbounded consumption", "Oversized inputs, amplification and rate-limit behaviour."],
 ];
 
-const plans = [
-  { name: "Free", price: "$0", note: "5 assessments / month", cta: "Start free", href: "/register", highlight: false },
-  { name: "Researcher", price: "$29", note: "60 assessments / month", cta: "Get started", href: "/register", highlight: true },
-  { name: "Enterprise", price: "Custom", note: "Teams, roles and higher limits", cta: "Contact us", href: "mailto:zerodaysecurityservices@gmail.com", highlight: false },
-];
+const stack = ["FastAPI", "MongoDB", "Redis", "Next.js 16", "React 19", "TypeScript", "Tailwind CSS"];
 
 export default function Home() {
   return (
     <main>
       {/* Hero */}
       <section className="border-b">
-        <div className="container-page pt-9 pb-16 sm:pt-11 md:pt-12 md:pb-20">
+        <div className="container-page page-hero">
           <div className="grid items-center gap-12 lg:grid-cols-[1.08fr_0.92fr] lg:gap-16">
             <div>
               <p className="inline-flex items-center gap-2 rounded-full border bg-card px-3 py-1 text-xs font-medium text-muted-foreground">
                 <span className="h-1.5 w-1.5 rounded-full bg-success" aria-hidden />
-                AI security · LLM red-teaming · vulnerability assessment
+                Open source · Evidence-aware · Authorised testing
               </p>
               <h1 className="display mt-5">
                 Find LLM vulnerabilities <span className="text-primary">before attackers do.</span>
               </h1>
               <p className="body-lg mt-5 max-w-2xl text-muted-foreground">
-                ZeroDay&apos;s LLM Rakshak runs bounded, authorised security assessments against your AI applications, shows what the evidence supports, scores your posture and tells you exactly how to fix it.
+                LLM Rakshak is an open-source AI security assessment platform. It runs bounded, authorised tests against
+                your LLM applications, shows what the evidence supports, scores your posture and tells you exactly how to
+                fix it.
               </p>
               <div className="mt-8 flex flex-wrap items-center gap-3">
                 <Button size="lg" asChild>
-                  <Link href="/register">Start free <ArrowRight className="h-4 w-4" /></Link>
+                  <Link href="/register">Open the workspace <ArrowRight className="h-4 w-4" /></Link>
                 </Button>
                 <Button size="lg" variant="outline" asChild>
-                  <Link href="/docs">Read the documentation</Link>
+                  <a href={REPO} target="_blank" rel="noreferrer"><GithubIcon className="h-4 w-4" />View source</a>
                 </Button>
               </div>
               <ul className="mt-7 flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">
-                {["Authorised testing only", "Bounded request budgets", "Evidence-backed findings"].map((t) => (
+                {["84 attack modules", "10 security categories", "MIT licensed"].map((t) => (
                   <li key={t} className="flex items-center gap-2"><Check className="h-4 w-4 text-success" aria-hidden />{t}</li>
                 ))}
               </ul>
@@ -108,10 +110,10 @@ export default function Home() {
               <div className="rounded-2xl border bg-card p-5 shadow-lg sm:p-6">
                 <div className="flex items-center justify-between border-b pb-4">
                   <div>
-                    <p className="text-sm font-semibold">Assessment coverage</p>
-                    <p className="text-xs text-muted-foreground">What a standard run exercises</p>
+                    <p className="text-sm font-semibold">Platform at a glance</p>
+                    <p className="text-xs text-muted-foreground">What ships in the repository</p>
                   </div>
-                  <span className="rounded-md border border-primary/30 bg-primary/10 px-2 py-1 text-xs font-semibold text-primary">v1.0</span>
+                  <Badge variant="primary" className="font-mono">v1.0</Badge>
                 </div>
                 <dl className="mt-4 grid grid-cols-2 gap-3">
                   {[
@@ -146,10 +148,10 @@ export default function Home() {
           <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
             <div>
               <p className="eyebrow">Product preview</p>
-              <h2 className="heading-2 mt-2">One workspace for posture, findings and evidence</h2>
+              <h2 className="heading-2 mt-2">The real workspace, not a marketing mock-up</h2>
             </div>
             <p className="max-w-md text-sm leading-relaxed text-muted-foreground">
-              A real screenshot from the live assessment workspace — no mock metrics, no invented findings.
+              A screenshot from the live assessment workspace — real posture data, real findings, no invented metrics.
             </p>
           </div>
           <div className="overflow-hidden rounded-xl border bg-background shadow-lg">
@@ -160,7 +162,7 @@ export default function Home() {
               <span className="ml-3 truncate rounded-md border bg-background px-3 py-1 text-xs text-muted-foreground">llm-rakshak / dashboard</span>
             </div>
             <Image
-              src="/product-preview.png"
+              src="/product-preview-dashboard.png"
               alt="LLM Rakshak dashboard showing posture score, assessment history and recent findings"
               width={1600}
               height={1000}
@@ -168,10 +170,15 @@ export default function Home() {
               priority={false}
             />
           </div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {["Dashboard", "Assessments", "Vulnerabilities", "Attack library", "Models", "Reports"].map((t) => (
+              <span key={t} className="rounded-md border bg-background px-2.5 py-1 text-xs font-medium text-muted-foreground">{t}</span>
+            ))}
+          </div>
         </div>
       </section>
 
-      {/* Features */}
+      {/* Capabilities */}
       <section className="section">
         <div className="container-page">
           <div className="max-w-2xl">
@@ -191,7 +198,9 @@ export default function Home() {
             ))}
           </div>
           <div className="mt-8">
-            <Button variant="outline" asChild><Link href="/features">See all 10 security modules <ArrowRight className="h-4 w-4" /></Link></Button>
+            <Button variant="outline" asChild>
+              <a href={REPO} target="_blank" rel="noreferrer">Browse the source <ArrowRight className="h-4 w-4" /></a>
+            </Button>
           </div>
         </div>
       </section>
@@ -233,7 +242,8 @@ export default function Home() {
               ))}
             </div>
             <p className="mt-6 max-w-md text-sm leading-relaxed text-muted-foreground">
-              Supply-chain compromise and training-data poisoning are explicitly out of scope for black-box assessment. The platform does not claim to test what it cannot observe.
+              Supply-chain compromise and training-data poisoning are explicitly out of scope for black-box assessment. The
+              platform does not claim to test what it cannot observe.
             </p>
           </div>
           <div className="overflow-hidden rounded-xl border bg-card">
@@ -274,29 +284,109 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Pricing teaser */}
-      <section className="section">
-        <div className="container-page">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div className="max-w-2xl">
-              <p className="eyebrow">Pricing</p>
-              <h2 className="heading-2 mt-3">Start free. Upgrade when the assessment cadence grows.</h2>
+      {/* The project + creator */}
+      <section className="section" id="project">
+        <div className="container-page grid gap-10 lg:grid-cols-[1.15fr_0.85fr] lg:gap-16">
+          <div>
+            <p className="eyebrow">The project</p>
+            <h2 className="heading-1 mt-3">Built in the open, with evidence you can inspect.</h2>
+            <p className="body-lg mt-4 text-muted-foreground">
+              LLM Rakshak is an independent project built by Ishan Chowdhury at ZeroDay Security Services. The attack
+              modules, scoring model, detectors and report pipeline are all in the repository — so you can audit exactly
+              what a finding means before you rely on it.
+            </p>
+            <p className="mt-4 max-w-2xl text-sm leading-relaxed text-muted-foreground">
+              It is deliberately not a black-box scanner. The project records scope, expected behaviour, observed evidence,
+              confidence and limitations for every test, and marks anything it could not verify instead of counting it as
+              secure.
+            </p>
+
+            <dl className="mt-8 grid gap-3 sm:grid-cols-2">
+              <div className="rounded-lg border bg-card p-4">
+                <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Repository</dt>
+                <dd className="mt-1.5 text-sm font-medium">
+                  <a href={REPO} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 hover:text-primary">
+                    <GithubIcon className="h-4 w-4" />ZeroDay-Security-Services/LLM_Rakshak
+                  </a>
+                </dd>
+              </div>
+              <div className="rounded-lg border bg-card p-4">
+                <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">License</dt>
+                <dd className="mt-1.5 text-sm font-medium">MIT</dd>
+              </div>
+              <div className="rounded-lg border bg-card p-4">
+                <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Stack</dt>
+                <dd className="mt-1.5 text-sm font-medium">FastAPI · MongoDB · Redis · Next.js 16</dd>
+              </div>
+              <div className="rounded-lg border bg-card p-4">
+                <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Status</dt>
+                <dd className="mt-1.5 flex items-center gap-2 text-sm font-medium">
+                  <span className="h-1.5 w-1.5 rounded-full bg-success" aria-hidden />Active development
+                </dd>
+              </div>
+            </dl>
+
+            <div className="mt-6 flex flex-wrap gap-2">
+              {stack.map((s) => (
+                <span key={s} className="rounded-md border bg-background px-2.5 py-1 text-xs font-medium text-muted-foreground">{s}</span>
+              ))}
             </div>
-            <Button variant="outline" asChild><Link href="/pricing">Compare plans <ArrowRight className="h-4 w-4" /></Link></Button>
           </div>
-          <div className="mt-8 grid gap-4 md:grid-cols-3">
-            {plans.map((p) => (
-              <Card key={p.name} className={p.highlight ? "border-primary p-6 ring-1 ring-primary/20" : "p-6"}>
-                <div className="flex items-center justify-between">
-                  <h3 className="text-base font-semibold">{p.name}</h3>
-                  {p.highlight && <span className="rounded-md bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">Most popular</span>}
-                </div>
-                <p className="mt-3 text-3xl font-semibold tracking-tight">{p.price}<span className="text-sm font-normal text-muted-foreground">{p.price === "Custom" ? "" : " / month"}</span></p>
-                <p className="mt-1 text-sm text-muted-foreground">{p.note}</p>
-                <Button className="mt-5 w-full" variant={p.highlight ? "default" : "outline"} asChild>
-                  <Link href={p.href}>{p.cta}</Link>
-                </Button>
-              </Card>
+
+          <Card className="h-fit p-6">
+            <div className="flex items-center gap-4">
+              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-primary/15 text-lg font-semibold text-primary">IC</span>
+              <div>
+                <p className="text-base font-semibold">Ishan Chowdhury</p>
+                <p className="text-sm text-muted-foreground">Creator &amp; maintainer</p>
+              </div>
+            </div>
+            <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
+              Security engineering and AI red-teaming at ZeroDay Security Services. LLM Rakshak is the platform built to
+              make LLM security testing reproducible, inspectable and honest about what it can prove.
+            </p>
+            <dl className="mt-5 space-y-3 border-t pt-4 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <dt className="text-muted-foreground">Organisation</dt>
+                <dd className="font-medium">ZeroDay Security Services</dd>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <dt className="text-muted-foreground">Project</dt>
+                <dd className="font-medium">ZeroDay&apos;s LLM Rakshak</dd>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <dt className="text-muted-foreground">Contact</dt>
+                <dd>
+                  <a href="mailto:zerodaysecurityservices@gmail.com" className="inline-flex items-center gap-1.5 font-medium text-primary hover:underline">
+                    <Mail className="h-3.5 w-3.5" aria-hidden />Email
+                  </a>
+                </dd>
+              </div>
+            </dl>
+            <Button className="mt-5 w-full" variant="outline" asChild>
+              <a href={REPO} target="_blank" rel="noreferrer"><GithubIcon className="h-4 w-4" />Follow the project</a>
+            </Button>
+          </Card>
+        </div>
+      </section>
+
+      {/* Open-source links */}
+      <section className="border-y bg-card/30">
+        <div className="container-page section-tight">
+          <div className="grid gap-4 md:grid-cols-3">
+            {[
+              { icon: GithubIcon, title: "Read the code", body: "Inspect the modules, detectors and scoring logic before you run anything.", href: REPO, label: "Open repository" },
+              { icon: FileCheck2, title: "Report an issue", body: "Found a bug or a false positive? Open an issue with the reproduction details.", href: `${REPO}/issues`, label: "Open issues" },
+              { icon: Mail, title: "Talk to the maintainer", body: "Questions about deployment, methodology or a security disclosure.", href: "mailto:zerodaysecurityservices@gmail.com", label: "Send an email" },
+            ].map((x) => (
+              <div key={x.title} className="rounded-xl border bg-background p-5">
+                <x.icon className="h-5 w-5 text-primary" aria-hidden />
+                <h3 className="mt-3 text-sm font-semibold">{x.title}</h3>
+                <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{x.body}</p>
+                <a href={x.href} target={x.href.startsWith("http") ? "_blank" : undefined} rel={x.href.startsWith("http") ? "noreferrer" : undefined} className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
+                  {x.label} <ArrowRight className="h-3.5 w-3.5" />
+                </a>
+              </div>
             ))}
           </div>
         </div>
@@ -311,8 +401,8 @@ export default function Home() {
               Run your first bounded assessment against an authorised target, then review the evidence in a report you can defend.
             </p>
             <div className="mt-7 flex flex-wrap justify-center gap-3">
-              <Button size="lg" asChild><Link href="/register">Start free <ArrowRight className="h-4 w-4" /></Link></Button>
-              <Button size="lg" variant="outline" asChild><Link href="mailto:zerodaysecurityservices@gmail.com">Talk to us</Link></Button>
+              <Button size="lg" asChild><Link href="/register">Open the workspace <ArrowRight className="h-4 w-4" /></Link></Button>
+              <Button size="lg" variant="outline" asChild><a href={REPO} target="_blank" rel="noreferrer"><GithubIcon className="h-4 w-4" />View source</a></Button>
             </div>
           </div>
         </div>

@@ -322,7 +322,6 @@ export function AppShell({ children, admin = false }: { children: React.ReactNod
           <div className="md:hidden"><Logo href={admin ? "/admin" : "/dashboard"} compact /></div>
           <GlobalSearch />
           <div className="flex-1" />
-          <span className="hidden rounded-md border bg-card px-2 py-1 text-xs font-medium text-muted-foreground lg:block">{me.plan.label}</span>
           <NotificationBell />
           <Dropdown.Root>
             <Dropdown.Trigger className="flex items-center gap-2 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring" aria-label="Account menu">

@@ -7,6 +7,8 @@ ZeroDay's LLM Rakshak is a multi-tenant AI security assessment platform. It runs
 **Backend:** FastAPI · MongoDB · Redis · Celery  
 **Frontend:** Next.js 16 · React 19 · TypeScript · Tailwind CSS · Recharts
 
+Created and maintained by **Ishan Chowdhury** at **ZeroDay Security Services**. Released under the [MIT License](LICENSE).
+
 > Read [`docs/SCOPE.md`](docs/SCOPE.md) before relying on any security claim. It records what has actually been executed and verified, and what has not.
 
 ## What it does
@@ -17,7 +19,7 @@ ZeroDay's LLM Rakshak is a multi-tenant AI security assessment platform. It runs
 - **Defensible scoring.** The 0-100 score is recalculated from enriched findings, weights severity by classification, caps only confirmed/likely critical or high findings, and never counts skipped, errored or inconclusive tests as secure. Coverage below 60% is marked provisional.
 - **Client-ready reporting.** HTML, PDF, JSON and CSV exports share one canonical report model: scope, system under test, methodology, per-test evidence, expected vs actual behaviour, detection rule, confidence, validation state, tool/service/output states, limitations, prioritised actions and integrity hashes.
 - **Real provider coverage.** Anthropic, OpenAI, Google Gemini and Hugging Face Inference Providers are native adapters. OpenAI-compatible and custom self-hosted endpoints cover vLLM, Ollama, TGI and private gateways. Credentials are encrypted at rest; user-supplied URLs pass through the SSRF-safe client.
-- **Multi-tenant operation.** Cookie sessions with rotating refresh tokens, Argon2id passwords, TOTP MFA, CSRF protection, tenant + owner scoping, organization roles, hash-chained audit logs, admin controls and backend-enforced plan entitlements.
+- **Multi-tenant operation.** Cookie sessions with rotating refresh tokens, Argon2id passwords, CSRF protection, tenant + owner scoping, organization roles, hash-chained audit logs, admin controls and backend-enforced plan entitlements.
 
 ## Status
 

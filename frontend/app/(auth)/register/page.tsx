@@ -91,8 +91,7 @@ export default function Register() {
           </Field>
           <Button type="submit" className="w-full" size="lg" loading={busy} disabled={busy}>Create account</Button>
           <p className="text-center text-xs leading-relaxed text-muted-foreground">
-            By registering you agree to the <Link href="/terms" className="font-medium text-primary hover:underline">Terms</Link> and{" "}
-            <Link href="/privacy" className="font-medium text-primary hover:underline">Privacy Policy</Link>.
+            Create an account only for systems you own or are explicitly authorised to assess.
           </p>
           <p className="text-center text-sm text-muted-foreground">
             Already registered?{" "}

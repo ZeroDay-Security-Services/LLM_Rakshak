@@ -136,7 +136,6 @@ function Profile() {
           </div>
           <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-background px-3.5 py-3 text-sm text-muted-foreground">
             <Badge variant="primary">{me!.user.role.replace("_", " ")}</Badge>
-            <Badge>{me!.plan.label}</Badge>
             <span className="min-w-0 truncate">{me!.organization.name}</span>
           </div>
           <Button type="submit" loading={busy}>Save changes</Button>

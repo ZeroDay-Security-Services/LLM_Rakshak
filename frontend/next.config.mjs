@@ -10,6 +10,12 @@ const nextConfig = {
   output: "standalone",
   poweredByHeader: false,
   allowedDevOrigins: ["127.0.0.1", "localhost"],
+  async redirects() {
+    return [
+      ...["/features", "/pricing", "/privacy", "/terms", "/docs"].map((source) => ({ source, destination: "/", permanent: true })),
+      { source: "/docs/:path*", destination: "/", permanent: true },
+    ];
+  },
   async rewrites() { return [{ source: "/api/:path*", destination: `${backend}/api/:path*` }]; },
   async headers() {
     return [{ source: "/:path*", headers: [

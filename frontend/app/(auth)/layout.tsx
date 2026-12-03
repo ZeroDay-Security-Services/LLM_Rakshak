@@ -28,12 +28,15 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       </main>
       <footer className="border-t">
         <div className="container-page flex flex-col items-center justify-between gap-2 py-5 text-xs text-muted-foreground sm:flex-row">
-          <span>© {new Date().getFullYear()} ZeroDay Security Services</span>
-          <div className="flex gap-4">
-            <Link href="/privacy" className="hover:text-foreground">Privacy</Link>
-            <Link href="/terms" className="hover:text-foreground">Terms</Link>
-            <Link href="/docs" className="hover:text-foreground">Docs</Link>
-          </div>
+          <span>© {new Date().getFullYear()} ZeroDay Security Services. Built by Ishan Chowdhury.</span>
+          <a
+            href="https://github.com/ZeroDay-Security-Services/LLM_Rakshak"
+            target="_blank"
+            rel="noreferrer"
+            className="hover:text-foreground"
+          >
+            Source code
+          </a>
         </div>
       </footer>
     </div>
