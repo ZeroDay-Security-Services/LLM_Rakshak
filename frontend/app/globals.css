@@ -177,6 +177,26 @@
     padding-block: clamp(4rem, 8vw, 7rem);
   }
 
+  /* First block under the site header. Keeps every public page aligned with
+     the home hero instead of each page inventing its own top gap. */
+  .page-hero {
+    padding-top: 2.25rem;
+    padding-bottom: 3.5rem;
+  }
+
+  @media (min-width: 640px) {
+    .page-hero {
+      padding-top: 2.75rem;
+    }
+  }
+
+  @media (min-width: 768px) {
+    .page-hero {
+      padding-top: 3rem;
+      padding-bottom: 4rem;
+    }
+  }
+
   .section-tight {
     padding-block: clamp(2.5rem, 5vw, 4rem);
   }

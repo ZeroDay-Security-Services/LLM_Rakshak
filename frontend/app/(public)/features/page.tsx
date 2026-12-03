@@ -77,7 +77,7 @@ export default function Features() {
   return (
     <main>
       <section className="border-b">
-        <div className="container-page section-tight">
+        <div className="container-page page-hero">
           <div className="max-w-3xl">
             <p className="eyebrow">Security modules</p>
             <h1 className="heading-1 mt-3">Everything you need to assess an LLM application</h1>
@@ -94,7 +94,7 @@ export default function Features() {
         </div>
       </section>
 
-      <section className="section">
+      <section className="section-tight">
         <div className="container-page">
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {modules.map((m) => (

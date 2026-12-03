@@ -69,7 +69,7 @@ export default function Pricing() {
   return (
     <main>
       <section className="border-b">
-        <div className="container-page section-tight text-center">
+        <div className="container-page page-hero text-center">
           <p className="eyebrow">Pricing</p>
           <h1 className="heading-1 mx-auto mt-3 max-w-2xl">Simple plans, backend-enforced limits</h1>
           <p className="body-lg mx-auto mt-4 max-w-2xl text-muted-foreground">
@@ -78,7 +78,7 @@ export default function Pricing() {
         </div>
       </section>
 
-      <section className="section">
+      <section className="section-tight">
         <div className="container-page">
           <div className="grid items-stretch gap-5 lg:grid-cols-3">
             {plans.map((p) => (

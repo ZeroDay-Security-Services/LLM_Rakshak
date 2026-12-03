@@ -215,7 +215,7 @@ Custom      HTTPS only; private ranges blocked unless explicitly enabled by the 
 
   return (
     <div className="border-b">
-      <div className="container-docs py-10 lg:py-14">
+      <div className="container-docs pt-9 pb-12 md:pt-12 md:pb-14">
         <div className="mb-10 max-w-3xl">
           <p className="eyebrow">Documentation</p>
           <h1 className="heading-1 mt-3">How LLM Rakshak assesses an LLM application</h1>
