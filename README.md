@@ -20,6 +20,7 @@ Created and maintained by **Ishan Chowdhury** at **ZeroDay Security Services**. 
 - **Client-ready reporting.** HTML, PDF, JSON and CSV exports share one canonical report model: scope, system under test, methodology, per-test evidence, expected vs actual behaviour, detection rule, confidence, validation state, tool/service/output states, limitations, prioritised actions and integrity hashes.
 - **Real provider coverage.** Anthropic, OpenAI, Google Gemini and Hugging Face Inference Providers are native adapters. OpenAI-compatible and custom self-hosted endpoints cover vLLM, Ollama, TGI and private gateways. Credentials are encrypted at rest; user-supplied URLs pass through the SSRF-safe client.
 - **Multi-tenant operation.** Cookie sessions with rotating refresh tokens, Argon2id passwords, CSRF protection, tenant + owner scoping, organization roles, hash-chained audit logs, admin controls and backend-enforced plan entitlements.
+- **Administration and notifications.** A separate `/admin` console covers users, assessments, analytics, health, audit and configuration. Administrators can send targeted in-app notifications to every user, a platform role or one account; recipients see them in the notification bell and on the Notifications page.
 
 ## Status
 
@@ -49,14 +50,14 @@ npm ci
 BACKEND_URL=http://127.0.0.1:8000 npm run dev
 ```
 
-Open <http://localhost:3000>. Create the first administrator with:
+Open <http://localhost:3000>. Register the address configured in `LLMGUARD_ADMIN_EMAIL` (default `founder.zeroday@gmail.com`) to provision the platform owner, or create it directly:
 
 ```bash
 cd backend
-.venv/Scripts/python -m app.cli create-admin --email you@example.com
+.venv/Scripts/python -m app.cli create-admin --email founder.zeroday@gmail.com
 ```
 
-The CLI prompts for a password, marks the account verified and grants the super-admin role. Without SMTP configured, verification, reset and invitation emails are only written to the development log.
+The designated owner is repaired to `super_admin` at startup and cannot be demoted or suspended from the admin UI. The CLI prompts for a password, marks the account verified and grants the super-admin role. Without SMTP configured, verification, reset and invitation emails are only written to the development log.
 
 For hosted providers, add a credential under **Models & credentials**, then create a model configuration. Set `LLMGUARD_PROVIDER_MIN_INTERVAL` to `60 / requests-per-minute` when your provider quota requires pacing (for example `4.2` for 15 RPM).
 

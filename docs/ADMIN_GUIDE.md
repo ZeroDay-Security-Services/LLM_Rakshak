@@ -2,6 +2,8 @@
 
 Administration is split into platform roles and organization roles. Platform admins operate the service; organization owners/admins manage their own workspace. The API enforces both.
 
+The account in `LLMGUARD_ADMIN_EMAIL` (default `founder.zeroday@gmail.com`) is the designated platform owner. It is promoted to `super_admin` on registration and repaired to that role at startup. The admin UI cannot demote or suspend it.
+
 ## Roles and permissions
 
 | Platform role | Capabilities |
@@ -45,7 +47,7 @@ Guidelines:
 
 - registration open/closed;
 - maintenance mode (unauthenticated paths: health, auth, admin, docs, billing webhooks);
-- announcements;
+- global announcements;
 - supported provider configuration exposed to users.
 
 Changes are audited. Maintenance mode returns `503` with `Retry-After` for non-exempt API paths.
@@ -62,9 +64,19 @@ Investigation checklist:
 4. Preserve a copy before any retention purge.
 5. Do not edit audit documents directly.
 
-### Notifications and announcements
+### Notifications
 
-Admins can publish an announcement. It appears as an in-app notification. Use it for maintenance, incidents and policy changes; do not include secrets or customer data.
+`/admin/notifications` sends in-app messages to:
+
+- every active user;
+- every active account with a chosen platform role;
+- one specific active account.
+
+Recipients are resolved server-side at send time. Each message appears in the notification bell with an unread count and on the recipient's Notifications page. Links must be internal paths such as `/assessments`; external URLs are rejected. Messages can be marked info, success, warning or critical and expire from inboxes after 1–365 days.
+
+The page keeps delivery and read counts for every send. Sends, audience and recipient counts are written to the audit log. Use notifications for maintenance, incidents and policy changes; do not include secrets or customer data.
+
+`/admin/config` also retains a global announcement control. It is a light wrapper over the same in-app notification channel for a single platform-wide message.
 
 ## Plans and entitlements
 

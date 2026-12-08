@@ -1,8 +1,29 @@
 from .attacks.builtin import ATTACKS
 from .attacks.schema import AttackDef
+from .core.config import get_settings
 from .db import db
 from .engine.providers import PROVIDER_CATALOG
 from .util import now
+
+
+async def ensure_platform_admin() -> dict:
+    """Guarantee that the configured owner account is an active super admin.
+
+    The account itself is created through registration or the CLI; this only
+    repairs the role after a restore, an accidental edit or a fresh deployment.
+    """
+    email = get_settings().admin_email
+    u = await db().users.find_one({"email": email}, {"role": 1, "is_active": 1})
+    if not u:
+        return {"email": email, "provisioned": False}
+    upd = {}
+    if u.get("role") != "super_admin":
+        upd["role"] = "super_admin"
+    if u.get("is_active") is not True:
+        upd["is_active"] = True
+    if upd:
+        await db().users.update_one({"_id": u["_id"]}, {"$set": upd})
+    return {"email": email, "provisioned": True, "updated": bool(upd)}
 
 
 async def seed() -> dict:
@@ -15,4 +36,4 @@ async def seed() -> dict:
     for p in PROVIDER_CATALOG:
         await db().llm_providers.update_one({"key": p["key"]}, {"$set": p, "$setOnInsert": {"enabled": True}}, upsert=True)
     await db().platform_settings.update_one({"_id": "config"}, {"$setOnInsert": {"registration_open": True}}, upsert=True)
-    return {"attacks": n, "providers": len(PROVIDER_CATALOG)}
+    return {"attacks": n, "providers": len(PROVIDER_CATALOG), "admin": await ensure_platform_admin()}

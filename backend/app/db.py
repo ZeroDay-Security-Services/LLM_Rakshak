@@ -8,7 +8,8 @@ _db: AsyncIOMotorDatabase | None = None
 COLLECTIONS = ["users", "organizations", "organization_members", "sessions", "email_verifications", "password_resets",
                "api_credentials", "llm_providers", "model_configurations", "assessments", "assessment_jobs",
                "attack_modules", "attack_executions", "vulnerabilities", "assessment_reports", "notifications",
-               "subscriptions", "usage_records", "audit_logs", "platform_settings", "login_history", "invitations"]
+               "subscriptions", "usage_records", "audit_logs", "platform_settings", "login_history", "invitations",
+               "notification_broadcasts"]
 
 
 async def init_db(uri: str | None = None, name: str | None = None) -> AsyncIOMotorDatabase:
@@ -71,7 +72,8 @@ async def ensure_indexes() -> None:
                             IndexModel([("title", "text"), ("description", "text")], name="vuln_text")],
         "assessment_reports": [IndexModel([("assessment_id", A), ("created_at", D)]), IndexModel([("owner_id", A)])],
         "notifications": [IndexModel([("user_id", A), ("read", A), ("created_at", D)]),
-                          _ttl("expires_at")],
+                          IndexModel([("broadcast_id", A)], sparse=True), _ttl("expires_at")],
+        "notification_broadcasts": [IndexModel([("created_at", D)])],
         "subscriptions": [IndexModel([("org_id", A)], unique=True)],
         "usage_records": [IndexModel([("org_id", A), ("created_at", D)]), IndexModel([("assessment_id", A)])],
         "audit_logs": [IndexModel([("seq", A)], unique=True), IndexModel([("action", A), ("ts", D)]),

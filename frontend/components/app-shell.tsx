@@ -5,9 +5,11 @@ import { useEffect, useRef, useState } from "react";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import {
   Activity,
+  ArrowRight,
   BarChart3,
   Bell,
   Building2,
+  CheckCheck,
   ChevronDown,
   ChevronsLeft,
   ChevronsRight,
@@ -18,6 +20,7 @@ import {
   LayoutDashboard,
   Library,
   LogOut,
+  Megaphone,
   Menu,
   PlayCircle,
   ScrollText,
@@ -35,7 +38,7 @@ import { SeverityBadge } from "@/components/shared";
 import { useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
 import { useDebounced } from "@/lib/hooks";
-import { cn } from "@/lib/utils";
+import { cn, timeAgo } from "@/lib/utils";
 
 type NavItem = { href: string; label: string; icon: any; perm?: string };
 export const APP_NAV: NavItem[] = [
@@ -52,6 +55,7 @@ export const APP_NAV: NavItem[] = [
 export const ADMIN_NAV: NavItem[] = [
   { href: "/admin", label: "Overview", icon: Gauge },
   { href: "/admin/users", label: "Users", icon: Users },
+  { href: "/admin/notifications", label: "Notifications", icon: Megaphone },
   { href: "/admin/assessments", label: "Assessments", icon: PlayCircle },
   { href: "/admin/analytics", label: "Analytics", icon: BarChart3 },
   { href: "/admin/health", label: "System health", icon: Activity },
@@ -146,8 +150,21 @@ const Row = ({ title, sub, right, onClick }: { title: string; sub?: string; righ
   </button>
 );
 
+const notificationTone = (n: { level?: string; type?: string }) => {
+  const level = n.level ?? (n.type?.includes("critical") ? "critical" : n.type === "assessment_failed" || n.type?.includes("high") ? "warning" : "info");
+  if (level === "critical") return "bg-danger";
+  if (level === "warning") return "bg-warning";
+  if (level === "success") return "bg-success";
+  return "bg-primary";
+};
+
 function NotificationBell() {
   const [n, setN] = useState(0);
+  const [items, setItems] = useState<any[] | null>(null);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const router = useRouter();
+
   useEffect(() => {
     let on = true;
     const f = () => api("/notifications/unread-count").then((d) => on && setN(d.count)).catch(() => {});
@@ -158,11 +175,111 @@ function NotificationBell() {
       clearInterval(t);
     };
   }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    let on = true;
+    setItems(null);
+    api("/notifications", { params: { size: 6 } })
+      .then((d) => on && setItems(d.items))
+      .catch(() => on && setItems([]));
+    return () => {
+      on = false;
+    };
+  }, [open]);
+
+  const markAll = async () => {
+    if (!n) return;
+    setBusy(true);
+    try {
+      await api("/notifications/read-all", { method: "POST" });
+      setN(0);
+      setItems((cur) => cur?.map((x) => ({ ...x, read: true })) ?? cur);
+    } catch {
+      // The next poll will retry the unread count.
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openNotification = async (item: any) => {
+    if (!item.read) {
+      try {
+        await api(`/notifications/${item.id}/read`, { method: "POST" });
+        setN((c) => Math.max(0, c - 1));
+        setItems((cur) => cur?.map((x) => (x.id === item.id ? { ...x, read: true } : x)) ?? cur);
+      } catch {
+        // Navigation is still useful if marking read fails.
+      }
+    }
+    setOpen(false);
+    router.push(item.link || "/notifications");
+  };
+
   return (
-    <Link href="/notifications" className="relative rounded-lg p-2.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground" aria-label={`Notifications${n ? `, ${n} unread` : ""}`}>
-      <Bell className="h-5 w-5" />
-      {n > 0 && <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-medium text-white">{n > 9 ? "9+" : n}</span>}
-    </Link>
+    <Dropdown.Root open={open} onOpenChange={setOpen}>
+      <Dropdown.Trigger className="relative rounded-lg p-2.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Notifications${n ? `, ${n} unread` : ""}`}>
+        <Bell className="h-5 w-5" />
+        {n > 0 && <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-medium text-white">{n > 9 ? "9+" : n}</span>}
+      </Dropdown.Trigger>
+      <Dropdown.Portal>
+        <Dropdown.Content align="end" sideOffset={8} className="z-50 w-[22rem] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border bg-card p-0 shadow-lg">
+          <div className="flex items-center justify-between gap-2 border-b px-3 py-2.5">
+            <p className="text-sm font-semibold">Notifications</p>
+            <Dropdown.Item
+              disabled={busy || n === 0}
+              onSelect={(e) => {
+                e.preventDefault();
+                markAll();
+              }}
+              className="flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground outline-none data-[disabled]:cursor-default data-[disabled]:opacity-50 data-[highlighted]:bg-accent data-[highlighted]:text-foreground"
+            >
+              <CheckCheck className="h-3.5 w-3.5" aria-hidden />
+              Mark all read
+            </Dropdown.Item>
+          </div>
+
+          {items === null ? (
+            <div className="space-y-3 p-3">
+              <Skeleton className="h-12" />
+              <Skeleton className="h-12" />
+            </div>
+          ) : items.length === 0 ? (
+            <div className="flex flex-col items-center gap-2 px-4 py-8 text-center">
+              <Bell className="h-5 w-5 text-muted-foreground" aria-hidden />
+              <p className="text-sm text-muted-foreground">You&apos;re all caught up.</p>
+            </div>
+          ) : (
+            <ul className="max-h-80 overflow-y-auto p-1.5">
+              {items.map((item) => (
+                <li key={item.id}>
+                  <Dropdown.Item
+                    onSelect={() => openNotification(item)}
+                    className="flex w-full cursor-pointer items-start gap-2.5 rounded-lg px-2.5 py-2.5 text-left outline-none data-[highlighted]:bg-accent"
+                  >
+                    <span className={cn("mt-1.5 h-2 w-2 shrink-0 rounded-full", notificationTone(item))} aria-hidden />
+                    <span className="min-w-0 flex-1">
+                      <span className={cn("block truncate text-sm", !item.read && "font-semibold")}>{item.title}</span>
+                      <span className="mt-0.5 line-clamp-2 block text-xs leading-relaxed text-muted-foreground">{item.body}</span>
+                      <span className="mt-1 block text-[11px] text-muted-foreground">{timeAgo(item.created_at)}</span>
+                    </span>
+                    {!item.read && <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" aria-label="Unread" />}
+                  </Dropdown.Item>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <Dropdown.Item
+            onSelect={() => router.push("/notifications")}
+            className="flex cursor-pointer items-center justify-between gap-2 border-t px-3 py-2.5 text-sm font-medium outline-none data-[highlighted]:bg-accent"
+          >
+            View all notifications
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+          </Dropdown.Item>
+        </Dropdown.Content>
+      </Dropdown.Portal>
+    </Dropdown.Root>
   );
 }
 

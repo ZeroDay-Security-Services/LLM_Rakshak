@@ -45,12 +45,15 @@ async def register(body: RegisterIn, request: Request):
         return GENERIC
     org_name = body.organization or f"{body.name}'s workspace"
     t = now()
-    u = await db().users.insert_one({"email": email, "name": body.name, "password_hash": pw_hash, "role": "user", "is_active": True, "email_verified": True,
-                                     "failed_attempts": 0, "created_at": t, "organization": body.organization, "job_title": None,
+    owner = email == get_settings().admin_email
+    u = await db().users.insert_one({"email": email, "name": body.name, "password_hash": pw_hash, "role": "super_admin" if owner else "user",
+                                     "is_active": True, "email_verified": True, "failed_attempts": 0, "created_at": t,
+                                     "organization": body.organization, "job_title": None,
                                      "preferences": {"theme": "dark", "timezone": "UTC"}})
     o = await db().organizations.insert_one({"name": org_name, "slug": _slug(org_name), "owner_id": u.inserted_id, "created_at": t})
     await db().organization_members.insert_one({"org_id": o.inserted_id, "user_id": u.inserted_id, "role": "owner", "created_at": t})
-    await db().subscriptions.insert_one({"org_id": o.inserted_id, "plan": "free", "status": "active", "provider": None, "created_at": t})
+    await db().subscriptions.insert_one({"org_id": o.inserted_id, "plan": "enterprise" if owner else "free", "status": "active",
+                                         "provider": "admin" if owner else None, "created_at": t})
     await db().users.update_one({"_id": u.inserted_id}, {"$set": {"active_org_id": o.inserted_id}})
     await audit("auth.register", actor_id=u.inserted_id, actor_email=email, ip=client_ip(request))
     return GENERIC

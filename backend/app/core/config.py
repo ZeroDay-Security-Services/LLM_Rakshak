@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     jwt_secret: str
     encryption_keys: str  # comma separated Fernet keys; first encrypts, all decrypt (rotation)
     frontend_origin: str = "http://localhost:3000"
+    # The designated platform owner. This account is promoted to super_admin at startup and cannot be demoted or suspended.
+    admin_email: str = "founder.zeroday@gmail.com"
     cookie_secure: bool = True
     cookie_domain: str | None = None
     trust_proxy: bool = False
@@ -45,6 +47,11 @@ class Settings(BaseSettings):
         if len(v) < 32:
             raise ValueError("LLMGUARD_JWT_SECRET must be at least 32 characters")
         return v
+
+    @field_validator("admin_email")
+    @classmethod
+    def _admin_email(cls, v: str) -> str:
+        return v.strip().lower()
 
     @property
     def is_prod(self) -> bool:

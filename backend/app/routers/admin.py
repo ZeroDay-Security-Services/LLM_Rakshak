@@ -1,10 +1,13 @@
 import asyncio
+import re
 from datetime import timedelta
+from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 from typing import Literal
 from ..audit import audit, verify_chain
 from ..config_store import DEFAULTS, get_config
+from ..core.config import get_settings
 from ..core.ratelimit import client_ip, get_redis
 from ..db import db
 from ..deps import CurrentUser, HIDDEN_USER, require
@@ -40,6 +43,43 @@ class PlanPatch(BaseModel):
     days: int | None = Field(default=None, ge=1, le=3650)
 
 
+class AdminNotification(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+    body: str = Field(min_length=1, max_length=1000)
+    link: str | None = Field(default=None, max_length=300)
+    level: Literal["info", "success", "warning", "critical"] = "info"
+    audience: Literal["all", "role", "user"] = "all"
+    role: Literal["super_admin", "admin", "researcher", "user", "viewer"] | None = None
+    user_id: str | None = None
+    expires_days: int = Field(default=30, ge=1, le=365)
+
+    @field_validator("title", "body")
+    @classmethod
+    def _clean_text(cls, v: str) -> str:
+        v = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", v).strip()
+        if not v:
+            raise ValueError("Required")
+        return v
+
+    @field_validator("link")
+    @classmethod
+    def _internal_link(cls, v: str | None) -> str | None:
+        if v is None or not v.strip():
+            return None
+        v = v.strip()
+        if not v.startswith("/") or v.startswith("//"):
+            raise ValueError("Link must be an internal path starting with /")
+        return v
+
+    @model_validator(mode="after")
+    def _audience_target(self):
+        if self.audience == "role" and not self.role:
+            raise ValueError("Choose a role for this audience")
+        if self.audience == "user" and not self.user_id:
+            raise ValueError("Choose a user for this audience")
+        return self
+
+
 @router.get("/stats")
 async def stats(cu: CurrentUser = Depends(require("admin:read"))):
     U, A = db().users, db().assessments
@@ -52,7 +92,10 @@ async def stats(cu: CurrentUser = Depends(require("admin:read"))):
             "provider_usage": {k: {"requests": v["requests"], "tokens": v["tokens"], "assessments": v["n"]} for k, v in prov.items()},
             "api_requests_total": sum(v["requests"] for v in prov.values()),
             "errors": {"failed_assessments_7d": await A.count_documents({"status": "failed", "finished_at": {"$gte": now() - timedelta(days=7)}}), "failed_jobs_7d": await db().assessment_jobs.count_documents({"status": "failed", "created_at": {"$gte": now() - timedelta(days=7)}})},
-            "plans": {r["_id"]: r["n"] async for r in db().subscriptions.aggregate([{"$group": {"_id": "$plan", "n": {"$sum": 1}}}])}}
+            "plans": {r["_id"]: r["n"] async for r in db().subscriptions.aggregate([{"$group": {"_id": "$plan", "n": {"$sum": 1}}}])},
+            "notifications": {"broadcasts": await db().notification_broadcasts.count_documents({}),
+                              "sent": await db().notifications.count_documents({"type": "admin"}),
+                              "unread": await db().notifications.count_documents({"type": "admin", "read": False})}}
 
 
 async def _series(coll: str, field: str, since, flt: dict | None = None):
@@ -102,7 +145,11 @@ async def users(q: str | None = None, role: str | None = None, active: bool | No
         flt["role"] = role
     if active is not None:
         flt["is_active"] = active
-    return await paginate(db().users, flt, sort=[("created_at", -1)], page=page, size=size, exclude=HIDDEN_USER | {"preferences"})
+    out = await paginate(db().users, flt, sort=[("created_at", -1)], page=page, size=size, exclude=HIDDEN_USER | {"preferences"})
+    owner = get_settings().admin_email
+    for u in out["items"]:
+        u["platform_owner"] = u["email"] == owner
+    return out
 
 
 @router.get("/users/{uid}")
@@ -111,7 +158,8 @@ async def user_detail(uid: str, cu: CurrentUser = Depends(require("admin:users")
     if not u:
         raise HTTPException(404, "User not found")
     mem = await db().organization_members.find_one({"user_id": u["_id"]})
-    return {"user": to_json(u, HIDDEN_USER | {"preferences"}), "usage": await usage_this_month(mem["org_id"]) if mem else None,
+    return {"user": to_json(u, HIDDEN_USER | {"preferences"}), "platform_owner": u["email"] == get_settings().admin_email,
+            "usage": await usage_this_month(mem["org_id"]) if mem else None,
             "plan": (await effective_plan(mem["org_id"]))[0] if mem else None,
             "assessments": await db().assessments.count_documents({"owner_id": u["_id"], "status": {"$ne": "draft"}}),
             "activity": [to_json(a, {"_id", "hash", "prev"}) async for a in db().audit_logs.find({"actor_id": uid}).sort("seq", -1).limit(30)],
@@ -123,6 +171,11 @@ async def patch_user(uid: str, body: UserPatch, request: Request, cu: CurrentUse
     u = await db().users.find_one({"_id": oid(uid, "user")})
     if not u:
         raise HTTPException(404, "User not found")
+    if u["email"] == get_settings().admin_email:
+        if body.role is not None and body.role != u["role"]:
+            raise HTTPException(409, "The platform owner role cannot be changed")
+        if body.is_active is False:
+            raise HTTPException(409, "The platform owner account cannot be suspended")
     upd = {}
     if body.role is not None and body.role != u["role"]:
         if "admin:roles" not in cu.perms:
@@ -190,6 +243,53 @@ async def announce(body: Announcement, request: Request, cu: CurrentUser = Depen
             await db().notifications.insert_many(docs)
     await audit("admin.announcement", actor_id=cu.id, actor_email=cu.user["email"], ip=client_ip(request), meta={"level": body.level})
     return {"message": "Published"}
+
+
+@router.post("/notifications")
+async def send_notification(body: AdminNotification, request: Request, cu: CurrentUser = Depends(require("admin:notify"))):
+    flt: dict = {"is_active": True}
+    target_email = None
+    target_id = None
+    if body.audience == "role":
+        flt["role"] = body.role
+    elif body.audience == "user":
+        target = await db().users.find_one({"_id": oid(body.user_id, "user")}, {"email": 1, "is_active": 1})
+        if not target:
+            raise HTTPException(404, "User not found")
+        if not target.get("is_active"):
+            raise HTTPException(409, "That account is suspended")
+        flt["_id"] = target["_id"]
+        target_id, target_email = target["_id"], target["email"]
+    users = await db().users.find(flt, {"_id": 1}).to_list(50000)
+    if not users:
+        raise HTTPException(409, "There are no active recipients for that audience")
+    t = now()
+    bid = ObjectId()
+    broadcast = {"_id": bid, "title": body.title, "body": body.body, "link": body.link, "level": body.level,
+                 "audience": body.audience, "role": body.role if body.audience == "role" else None,
+                 "target_user_id": target_id, "target_email": target_email, "recipients": len(users),
+                 "created_by": cu.id, "created_by_email": cu.user["email"], "created_at": t}
+    await db().notification_broadcasts.insert_one(broadcast)
+    docs = [{"user_id": u["_id"], "broadcast_id": bid, "type": "admin", "title": body.title, "body": body.body,
+             "link": body.link, "level": body.level, "read": False, "created_at": t,
+             "expires_at": t + timedelta(days=body.expires_days)} for u in users]
+    await db().notifications.insert_many(docs)
+    await audit("admin.notification_sent", actor_id=cu.id, actor_email=cu.user["email"], ip=client_ip(request),
+                meta={"audience": body.audience, "role": body.role, "recipients": len(docs), "level": body.level})
+    return {"id": str(bid), "recipients": len(docs)}
+
+
+@router.get("/notifications")
+async def notification_history(page: int = 1, size: int = 20, cu: CurrentUser = Depends(require("admin:read"))):
+    out = await paginate(db().notification_broadcasts, {}, sort=[("created_at", -1)], page=page, size=size, exclude={"created_by"})
+    ids = [oid(i["id"], "broadcast") for i in out["items"]]
+    counts = {r["_id"]: r["n"] async for r in db().notifications.aggregate([
+        {"$match": {"broadcast_id": {"$in": ids}, "read": True}},
+        {"$group": {"_id": "$broadcast_id", "n": {"$sum": 1}}},
+    ])} if ids else {}
+    for item in out["items"]:
+        item["read_count"] = counts.get(oid(item["id"], "broadcast"), 0)
+    return out
 
 
 @router.get("/audit")
