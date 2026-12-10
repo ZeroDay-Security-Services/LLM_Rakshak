@@ -1,6 +1,6 @@
 from .db import db
 
-DEFAULTS = {"registration_open": True, "max_concurrent_jobs": 20, "enabled_providers": ["anthropic", "openai", "gemini", "openai_compatible", "custom"],
+DEFAULTS = {"registration_open": True, "max_concurrent_jobs": 20, "enabled_providers": ["anthropic", "openai", "gemini", "huggingface", "groq", "openai_compatible", "custom"],
             "features": {"ai_analysis": True, "custom_attacks": True, "payments": False, "organizations": True},
             "maintenance_mode": False, "announcement": {"active": False, "text": "", "level": "info"}}
 

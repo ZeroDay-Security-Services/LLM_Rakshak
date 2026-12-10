@@ -14,7 +14,7 @@ from ..schemas import Authorization, CredentialIn, ModelIn, PreferencesIn, Profi
 from ..util import now, oid, paginate, to_json
 
 router = APIRouter(prefix="/api", tags=["settings"])
-HOSTED = {"anthropic", "openai", "gemini"}
+HOSTED = {"anthropic", "openai", "gemini", "huggingface", "groq"}
 LOCAL_ENDPOINT_PROVIDERS = {"custom", "openai_compatible", "ollama", "vllm"}
 # The web tier proxies /api/* to this service and resets connections after ~30 s.
 # Keep the synchronous connection test comfortably below that so the browser

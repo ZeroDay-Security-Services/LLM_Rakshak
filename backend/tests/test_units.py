@@ -160,6 +160,17 @@ def test_huggingface_provider_uses_openai_compatible_router():
     assert entry["needs_endpoint"] is False and entry["default_model"]
 
 
+def test_groq_provider_uses_openai_compatible_api():
+    from app.engine.providers import GroqProvider, PROVIDER_CATALOG, REGISTRY
+    p = GroqProvider("openai/gpt-oss-120b", "gsk_test")
+    assert p._url() == ("https://api.groq.com/openai/v1/chat/completions", False)
+    assert p._headers()["Authorization"] == "Bearer gsk_test"
+    assert p.compat is True  # Groq expects max_tokens, not max_completion_tokens
+    assert REGISTRY["groq"] is GroqProvider
+    entry = next(c for c in PROVIDER_CATALOG if c["key"] == "groq")
+    assert entry["needs_endpoint"] is False and entry["default_model"] == "openai/gpt-oss-120b"
+
+
 def test_templating_and_library_integrity():
     ctx = new_context()
     assert ctx.canary_a + ctx.canary_b == ctx.canary

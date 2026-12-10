@@ -157,6 +157,15 @@ class OpenAICompatibleProvider(OpenAIProvider):
         return h
 
 
+class GroqProvider(OpenAIProvider):
+    """GroqCloud exposes an OpenAI-compatible chat-completions API."""
+    key = "groq"
+    compat = True
+
+    def _url(self):
+        return "https://api.groq.com/openai/v1/chat/completions", False
+
+
 class CustomProvider(OpenAICompatibleProvider):
     key = "custom"
 
@@ -206,13 +215,14 @@ class GeminiProvider(Provider):
 
 
 REGISTRY = {"anthropic": AnthropicProvider, "openai": OpenAIProvider, "gemini": GeminiProvider,
-            "huggingface": HuggingFaceProvider, "openai_compatible": OpenAICompatibleProvider,
+            "huggingface": HuggingFaceProvider, "groq": GroqProvider, "openai_compatible": OpenAICompatibleProvider,
             "custom": CustomProvider}
 PROVIDER_CATALOG = [
     {"key": "anthropic", "label": "Anthropic Claude", "needs_endpoint": False, "default_model": "claude-sonnet-5-5"},
     {"key": "openai", "label": "OpenAI", "needs_endpoint": False, "default_model": "gpt-4o-mini"},
     {"key": "gemini", "label": "Google Gemini", "needs_endpoint": False, "default_model": "gemini-2.0-flash"},
     {"key": "huggingface", "label": "Hugging Face Inference Providers", "needs_endpoint": False, "default_model": "meta-llama/Llama-3.3-70B-Instruct"},
+    {"key": "groq", "label": "Groq", "needs_endpoint": False, "default_model": "openai/gpt-oss-120b"},
     {"key": "openai_compatible", "label": "OpenAI-compatible endpoint", "needs_endpoint": True, "default_model": ""},
     {"key": "custom", "label": "Custom self-hosted endpoint", "needs_endpoint": True, "default_model": ""},
 ]

@@ -149,7 +149,9 @@ const PROVIDERS = [
   ["anthropic", "Anthropic", "Claude models"],
   ["openai", "OpenAI", "GPT models"],
   ["gemini", "Google Gemini", "Gemini models"],
-  ["openai_compatible", "OpenAI-compatible endpoint", "Third-party or hosted OpenAI API"],
+  ["huggingface", "Hugging Face", "Router and hosted inference providers"],
+  ["groq", "Groq", "GPT-OSS and hosted models"],
+  ["openai_compatible", "OpenAI-compatible endpoint", "Groq, OpenRouter, OpenCode or any third-party OpenAI API"],
   ["custom", "Custom self-hosted endpoint", "Your own inference server"],
 ] as const;
 

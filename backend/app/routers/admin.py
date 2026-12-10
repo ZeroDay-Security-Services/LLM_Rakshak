@@ -27,7 +27,7 @@ class UserPatch(BaseModel):
 class ConfigPatch(BaseModel):
     registration_open: bool | None = None
     max_concurrent_jobs: int | None = Field(default=None, ge=1, le=500)
-    enabled_providers: list[Literal["anthropic", "openai", "gemini", "openai_compatible", "custom"]] | None = None
+    enabled_providers: list[Literal["anthropic", "openai", "gemini", "huggingface", "groq", "openai_compatible", "custom"]] | None = None
     features: dict[str, bool] | None = None
     maintenance_mode: bool | None = None
 

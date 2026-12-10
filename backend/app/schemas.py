@@ -2,7 +2,7 @@ from typing import Literal
 from pydantic import BaseModel, EmailStr, Field, field_validator
 import re
 
-Provider = Literal["anthropic", "openai", "gemini", "huggingface", "openai_compatible", "custom", "ollama", "vllm"]
+Provider = Literal["anthropic", "openai", "gemini", "huggingface", "groq", "openai_compatible", "custom", "ollama", "vllm"]
 Name = Field(min_length=1, max_length=120)
 
 

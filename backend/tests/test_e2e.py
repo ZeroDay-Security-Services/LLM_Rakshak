@@ -57,6 +57,16 @@ async def test_model_id_is_trimmed_and_spaces_rejected(app, llm_url):
     assert "spaces or special characters" in err["errors"][0]["message"]
 
 
+async def test_hosted_providers_groq_and_huggingface_need_no_endpoint(app):
+    cl = await make_user(app, "mt-hosted@example.com")
+    cases = (("groq", "openai/gpt-oss-120b"), ("huggingface", "meta-llama/Llama-3.3-70B-Instruct"))
+    for provider, model in cases:
+        r = await cl.post("/api/models", json={"name": provider, "provider": provider, "model": model})
+        assert r.status_code == 201, r.text
+        body = r.json()
+        assert body["provider"] == provider and body["endpoint"] is None
+
+
 async def test_vulnerable_target_produces_findings_and_low_score(app, llm_url):
     cl = await make_user(app, "e1@example.com")
     m = await setup_target(cl, llm_url, "vuln")

@@ -7,7 +7,7 @@ import { api, ApiError } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { useAuth } from "@/lib/auth";
 
-const PROVIDERS = [["anthropic", "Anthropic Claude"], ["openai", "OpenAI"], ["gemini", "Google Gemini"], ["openai_compatible", "OpenAI-compatible"], ["custom", "Custom self-hosted"]];
+const PROVIDERS = [["anthropic", "Anthropic Claude"], ["openai", "OpenAI"], ["gemini", "Google Gemini"], ["huggingface", "Hugging Face"], ["groq", "Groq"], ["openai_compatible", "OpenAI-compatible"], ["custom", "Custom self-hosted"]];
 const FEATURES = [["ai_analysis", "AI-assisted analysis"], ["custom_attacks", "Custom attacks"], ["organizations", "Organizations & invitations"]];
 export default function Config() {
   const { can } = useAuth(); const d = useApi<any>("/admin/settings"); const [ann, setAnn] = useState({ text: "", level: "info" }); const edit = can("admin:config");
