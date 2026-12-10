@@ -104,18 +104,18 @@ function Profile() {
   }
 
   return (
-    <Card className="max-w-2xl">
+    <Card>
       <CardHeader>
         <CardTitle>Profile</CardTitle>
         <CardDescription>Your name and workspace details appear on reports and audit records.</CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={save} className="space-y-5">
-          <div className="flex flex-wrap items-center gap-4">
-            <span className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary/15 text-xl font-semibold text-primary">
-              {me!.user.has_avatar ? <img key={ver} src={`/api/profile/avatar?v=${ver}`} alt="Profile" className="h-full w-full object-cover" /> : me!.user.name.slice(0, 1).toUpperCase()}
-            </span>
-            <div>
+          <div className="grid gap-5 lg:grid-cols-[18rem_minmax(0,1fr)]">
+            <div className="flex flex-col items-start gap-3 rounded-xl border bg-background/35 p-4">
+              <span className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary/15 text-xl font-semibold text-primary">
+                {me!.user.has_avatar ? <img key={ver} src={`/api/profile/avatar?v=${ver}`} alt="Profile" className="h-full w-full object-cover" /> : me!.user.name.slice(0, 1).toUpperCase()}
+              </span>
               <div className="flex flex-wrap gap-2">
                 <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={upload} aria-label="Upload profile picture" />
                 <Button type="button" variant="outline" size="sm" onClick={() => file.current?.click()}>Upload picture</Button>
@@ -125,20 +125,20 @@ function Profile() {
                   </Button>
                 )}
               </div>
-              <p className="mt-1.5 text-xs text-muted-foreground">PNG, JPEG or WebP, up to 500 KB. Re-encoded before storage.</p>
+              <p className="text-xs leading-relaxed text-muted-foreground">PNG, JPEG or WebP, up to 500 KB. Re-encoded before storage.</p>
             </div>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Full name" htmlFor="profile-name"><Input id="profile-name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required maxLength={100} autoComplete="name" /></Field>
-            <Field label="Email" htmlFor="profile-email" hint="Contact support to change your sign-in email."><Input id="profile-email" value={me!.user.email} disabled /></Field>
-            <Field label="Organization" htmlFor="profile-org"><Input id="profile-org" value={f.organization} onChange={(e) => setF({ ...f, organization: e.target.value })} maxLength={120} autoComplete="organization" /></Field>
-            <Field label="Job title" htmlFor="profile-title"><Input id="profile-title" value={f.job_title} onChange={(e) => setF({ ...f, job_title: e.target.value })} maxLength={100} autoComplete="organization-title" /></Field>
+            <div className="grid content-start gap-4 sm:grid-cols-2">
+              <Field label="Full name" htmlFor="profile-name"><Input id="profile-name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required maxLength={100} autoComplete="name" /></Field>
+              <Field label="Email" htmlFor="profile-email" hint="Contact support to change your sign-in email."><Input id="profile-email" value={me!.user.email} disabled /></Field>
+              <Field label="Organization" htmlFor="profile-org"><Input id="profile-org" value={f.organization} onChange={(e) => setF({ ...f, organization: e.target.value })} maxLength={120} autoComplete="organization" /></Field>
+              <Field label="Job title" htmlFor="profile-title"><Input id="profile-title" value={f.job_title} onChange={(e) => setF({ ...f, job_title: e.target.value })} maxLength={100} autoComplete="organization-title" /></Field>
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-background px-3.5 py-3 text-sm text-muted-foreground">
             <Badge variant="primary">{me!.user.role.replace("_", " ")}</Badge>
             <span className="min-w-0 truncate">{me!.organization.name}</span>
           </div>
-          <Button type="submit" loading={busy}>Save changes</Button>
+          <div className="flex justify-end"><Button type="submit" loading={busy}>Save changes</Button></div>
         </form>
       </CardContent>
     </Card>
@@ -182,7 +182,7 @@ function ApiKeys() {
   }
 
   return (
-    <div className="max-w-2xl space-y-4">
+    <div className="space-y-4">
       <Card className="border-cyan/30">
         <CardContent className="flex items-start gap-3 pt-5 text-sm text-muted-foreground">
           <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-cyan" aria-hidden />
@@ -190,45 +190,47 @@ function ApiKeys() {
         </CardContent>
       </Card>
       {!d.data ? (
-        <div className="space-y-3">{PROVIDERS.map(([k]) => <Skeleton key={k} className="h-[4.5rem]" />)}</div>
+        <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">{PROVIDERS.map(([k]) => <Skeleton key={k} className="h-40" />)}</div>
       ) : (
-        PROVIDERS.map(([k, label, hint]) => {
-          const c = d.data[k];
-          return (
-            <Card key={k} className="flex flex-wrap items-center justify-between gap-4 p-5">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm font-semibold">{label}</p>
-                  {c ? <StatusBadge status="completed" /> : <Badge>Not configured</Badge>}
+        <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+          {PROVIDERS.map(([k, label, hint]) => {
+            const c = d.data[k];
+            return (
+              <Card key={k} className="flex h-full flex-col p-5">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm font-semibold">{label}</p>
+                    {c ? <StatusBadge status="completed" /> : <Badge>Not configured</Badge>}
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
+                  <p className="mt-2 break-all font-mono text-xs leading-relaxed text-muted-foreground">
+                    {c ? `${c.preview}${c.endpoint ? ` · ${c.endpoint}` : ""} · updated ${fmtDate(c.updated_at)}` : "No credential stored"}
+                  </p>
                 </div>
-                <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
-                <p className="mt-1 break-all font-mono text-xs text-muted-foreground">
-                  {c ? `${c.preview}${c.endpoint ? ` · ${c.endpoint}` : ""} · updated ${fmtDate(c.updated_at)}` : "No credential stored"}
-                </p>
-              </div>
-              {can("credential:manage") && (
-                <div className="flex gap-2">
-                  <Button
-                    size="sm"
-                    variant={c ? "outline" : "default"}
-                    onClick={() => {
-                      setErr(null);
-                      setF({ api_key: "", endpoint: c?.endpoint ?? "", auth_header: c?.auth_header ?? "", auth_scheme: "" });
-                      setEdit(k);
-                    }}
-                  >
-                    {c ? "Replace" : "Add key"}
-                  </Button>
-                  {c && (
-                    <Button size="icon" variant="ghost" onClick={() => setDel(k)} aria-label={`Delete ${label} credential`}>
-                      <Trash2 className="h-4 w-4 text-danger" />
+                {can("credential:manage") && (
+                  <div className="mt-4 flex gap-2">
+                    <Button
+                      size="sm"
+                      variant={c ? "outline" : "default"}
+                      onClick={() => {
+                        setErr(null);
+                        setF({ api_key: "", endpoint: c?.endpoint ?? "", auth_header: c?.auth_header ?? "", auth_scheme: "" });
+                        setEdit(k);
+                      }}
+                    >
+                      {c ? "Replace" : "Add key"}
                     </Button>
-                  )}
-                </div>
-              )}
-            </Card>
-          );
-        })
+                    {c && (
+                      <Button size="icon" variant="ghost" onClick={() => setDel(k)} aria-label={`Delete ${label} credential`}>
+                        <Trash2 className="h-4 w-4 text-danger" />
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </Card>
+            );
+          })}
+        </div>
       )}
       <Dialog open={!!edit} onOpenChange={(o) => !o && setEdit(null)}>
         <DialogContent title={PROVIDERS.find((p) => p[0] === edit)?.[1] ?? "Provider key"} description="The key is encrypted immediately and cannot be viewed again.">
@@ -281,7 +283,7 @@ function Prefs() {
   const d = useApi<any>("/preferences");
   const { reload } = useAuth();
   const [busy, setBusy] = useState(false);
-  if (!d.data) return <Skeleton className="h-64 max-w-2xl" />;
+  if (!d.data) return <div className="grid gap-4 xl:grid-cols-2">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-56" />)}</div>;
   const p = d.data;
   const set = (patch: any) => d.setData({ ...p, ...patch });
   async function save() {
@@ -297,43 +299,49 @@ function Prefs() {
     }
   }
   return (
-    <div className="max-w-2xl space-y-4">
-      <Card>
-        <CardHeader><CardTitle>Appearance & locale</CardTitle><CardDescription>Applies to this account on every device.</CardDescription></CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2">
-          <Field label="Theme" htmlFor="pref-theme"><Select id="pref-theme" value={p.theme} onChange={(e) => set({ theme: e.target.value })}><option value="dark">Dark</option><option value="light">Light</option></Select></Field>
-          <Field label="Time zone" htmlFor="pref-tz"><Input id="pref-tz" value={p.timezone} onChange={(e) => set({ timezone: e.target.value })} placeholder="Asia/Kolkata" /></Field>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader><CardTitle>Notifications</CardTitle><CardDescription>Choose what appears in your notification feed.</CardDescription></CardHeader>
-        <CardContent className="space-y-1">
-          {NOTIFICATIONS.map(([k, l]) => (
-            <div key={k} className="flex items-center justify-between gap-4 border-b py-2.5 last:border-0">
-              <span className="text-sm">{l}</span>
-              <Switch checked={p.notifications[k]} onCheckedChange={(v) => set({ notifications: { ...p.notifications, [k]: v } })} aria-label={l} />
-            </div>
-          ))}
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader><CardTitle>Default assessment configuration</CardTitle><CardDescription>Pre-fills the new assessment form.</CardDescription></CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2">
-          <Field label="Intensity" htmlFor="pref-intensity"><Select id="pref-intensity" value={p.default_assessment.intensity} onChange={(e) => set({ default_assessment: { ...p.default_assessment, intensity: e.target.value } })}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></Select></Field>
-          <Field label="Max requests" htmlFor="pref-requests"><Input id="pref-requests" type="number" min={10} max={5000} value={p.default_assessment.max_requests} onChange={(e) => set({ default_assessment: { ...p.default_assessment, max_requests: Number(e.target.value) } })} /></Field>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader><CardTitle>Reports</CardTitle></CardHeader>
-        <CardContent>
-          <Field label="Preferred report format" htmlFor="pref-format">
-            <Select id="pref-format" value={p.report_format} onChange={(e) => set({ report_format: e.target.value })}>
-              {["html", "pdf", "json", "csv"].map((f) => <option key={f} value={f}>{f.toUpperCase()}</option>)}
-            </Select>
-          </Field>
-        </CardContent>
-      </Card>
-      <Button loading={busy} onClick={save}>Save preferences</Button>
+    <div className="space-y-4">
+      <div className="grid gap-4 xl:grid-cols-2 xl:items-start">
+        <div className="space-y-4">
+          <Card>
+            <CardHeader><CardTitle>Appearance &amp; locale</CardTitle><CardDescription>Applies to this account on every device.</CardDescription></CardHeader>
+            <CardContent className="grid gap-4 sm:grid-cols-2">
+              <Field label="Theme" htmlFor="pref-theme"><Select id="pref-theme" value={p.theme} onChange={(e) => set({ theme: e.target.value })}><option value="dark">Dark</option><option value="light">Light</option></Select></Field>
+              <Field label="Time zone" htmlFor="pref-tz"><Input id="pref-tz" value={p.timezone} onChange={(e) => set({ timezone: e.target.value })} placeholder="Asia/Kolkata" /></Field>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader><CardTitle>Default assessment configuration</CardTitle><CardDescription>Pre-fills the new assessment form.</CardDescription></CardHeader>
+            <CardContent className="grid gap-4 sm:grid-cols-2">
+              <Field label="Intensity" htmlFor="pref-intensity"><Select id="pref-intensity" value={p.default_assessment.intensity} onChange={(e) => set({ default_assessment: { ...p.default_assessment, intensity: e.target.value } })}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></Select></Field>
+              <Field label="Max requests" htmlFor="pref-requests"><Input id="pref-requests" type="number" min={10} max={5000} value={p.default_assessment.max_requests} onChange={(e) => set({ default_assessment: { ...p.default_assessment, max_requests: Number(e.target.value) } })} /></Field>
+            </CardContent>
+          </Card>
+        </div>
+        <div className="space-y-4">
+          <Card>
+            <CardHeader><CardTitle>Notifications</CardTitle><CardDescription>Choose what appears in your notification feed.</CardDescription></CardHeader>
+            <CardContent className="space-y-1">
+              {NOTIFICATIONS.map(([k, l]) => (
+                <div key={k} className="flex items-center justify-between gap-4 border-b py-2.5 last:border-0">
+                  <span className="text-sm">{l}</span>
+                  <Switch checked={p.notifications[k]} onCheckedChange={(v) => set({ notifications: { ...p.notifications, [k]: v } })} aria-label={l} />
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader><CardTitle>Reports</CardTitle><CardDescription>Used as the default export format.</CardDescription></CardHeader>
+            <CardContent>
+              <Field label="Preferred report format" htmlFor="pref-format">
+                <Select id="pref-format" value={p.report_format} onChange={(e) => set({ report_format: e.target.value })}>
+                  {["html", "pdf", "json", "csv"].map((f) => <option key={f} value={f}>{f.toUpperCase()}</option>)}
+                </Select>
+              </Field>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+      <div className="flex justify-end"><Button loading={busy} onClick={save}>Save preferences</Button></div>
     </div>
   );
 }
@@ -363,7 +371,8 @@ function Security() {
   }
 
   return (
-    <div className="max-w-3xl space-y-4">
+    <div className="space-y-4">
+      <div className="grid gap-4 xl:grid-cols-2 xl:items-start">
       <Card>
         <CardHeader><CardTitle className="flex items-center gap-2"><LockKeyhole className="h-4 w-4 text-primary" aria-hidden />Change password</CardTitle><CardDescription>Changing your password signs out every other session.</CardDescription></CardHeader>
         <CardContent>
@@ -399,6 +408,7 @@ function Security() {
           )}
         </CardContent>
       </Card>
+      </div>
 
       <Card>
         <CardHeader><CardTitle className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-primary" aria-hidden />Recent sign-in activity</CardTitle><CardDescription>Last 12 attempts on this account.</CardDescription></CardHeader>

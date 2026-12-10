@@ -98,8 +98,10 @@ export default function NewAssessment() {
         crumbs={[{ label: "Assessments", href: "/assessments" }, { label: "New" }]}
         actions={<Button variant="outline" asChild><Link href="/dashboard#quick-scan"><Zap className="h-4 w-4" />Quick scan instead</Link></Button>}
       />
-      <div className="mx-auto max-w-3xl space-y-4 pb-8">
+      <div className="mx-auto max-w-6xl space-y-4 pb-8">
         <ErrorNote error={err} />
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_26rem] xl:items-start">
+        <div className="space-y-4">
         <Card>
           <CardHeader><CardTitle>Target</CardTitle><CardDescription>Choose the system that will receive the tests.</CardDescription></CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
@@ -142,7 +144,9 @@ export default function NewAssessment() {
             <p className="text-xs text-muted-foreground">Attack tier: <span className="font-medium text-foreground">{mode === "preset" ? PRESETS.find((p) => p.key === preset)?.tier : "Basic + advanced (custom selection)"}</span>. Intensity changes pacing, not which modules run.</p>
           </CardContent>
         </Card>
+        </div>
 
+        <div className="space-y-4">
         <Card>
           <CardHeader><CardTitle>Intensity & safety budgets</CardTitle><CardDescription>Hard caps protect the target and your provider bill.</CardDescription></CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
@@ -178,6 +182,8 @@ export default function NewAssessment() {
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" disabled={!valid} loading={busy === "draft"} onClick={() => submit(false)}>Save draft</Button>
           <Button disabled={!valid} loading={busy === "start"} onClick={() => submit(true)}>Create & start <ArrowRight className="h-4 w-4" /></Button>
+        </div>
+        </div>
         </div>
       </div>
     </>
