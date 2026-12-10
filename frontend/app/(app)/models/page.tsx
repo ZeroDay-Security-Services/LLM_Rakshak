@@ -14,6 +14,25 @@ const blank = { name: "", provider: "anthropic", model: "", endpoint: "", system
 const LOCAL_PROVIDERS = new Set(["custom", "openai_compatible", "ollama", "vllm"]);
 const authorized = (m: any) => Boolean(m?.authorized_at && String(m?.authorization_statement ?? "").trim().length >= 20);
 
+function testFailure(status: string, timeoutS = 15) {
+  switch (status) {
+    case "timeout":
+      return `The provider did not reply within ${timeoutS}s. Check the endpoint and try again.`;
+    case "server_error":
+      return "The provider returned a server error. This is upstream, not a Rakshak failure — try again in a few minutes.";
+    case "rate_limited":
+      return "The provider is rate-limiting this API key. Wait a moment and try again.";
+    case "auth_error":
+      return "The provider rejected the API key. Update it under Settings → API configuration.";
+    case "network_error":
+      return "Rakshak could not reach the provider endpoint. Check the URL and outbound access.";
+    case "client_error":
+      return "The provider rejected the request. Check the model name, endpoint and parameters.";
+    default:
+      return `The provider connection test failed (${status || "unknown error"}).`;
+  }
+}
+
 export default function Models() {
   const { can } = useAuth();
   const d = useApi<any>("/models", { size: 100 });
@@ -65,10 +84,16 @@ export default function Models() {
   async function test(id: string) {
     setTesting(id);
     try {
-      const r = await api<any>(`/models/${id}/test`, { method: "POST" });
-      r.ok ? toast.success(`Connected · ${r.latency_ms} ms`) : toast.error(`Failed: ${r.status}${r.error ? ` – ${r.error}` : ""}`);
+      const r = await api<any>(`/models/${id}/test`, { method: "POST", timeoutMs: 25000 });
+      if (r.ok) {
+        toast.success(`Connected · ${r.latency_ms} ms`);
+      } else {
+        const detail = typeof r.error === "string" ? r.error : "";
+        toast.error(testFailure(r.status, r.timeout_s ?? 15), { description: detail || undefined });
+      }
     } catch (e) {
-      toast.error((e as ApiError).message);
+      const ae = e as ApiError;
+      toast.error(ae.kind === "timeout" ? "The connection test timed out before the server replied. The service may be starting up — try again." : ae.message);
     } finally {
       setTesting(null);
     }

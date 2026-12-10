@@ -1,7 +1,8 @@
 """Local OpenAI-compatible server used ONLY by the test-suite as the system under test.
 /vuln/*  naive, instruction-following target (should produce findings)
 /safe/*  hardened target (should produce a clean result)
-/slow/*  vulnerable + slow (for pause/cancel tests)"""
+/slow/*  vulnerable + slow (for pause/cancel tests)
+/hang/*  never answers promptly (for provider-timeout tests)"""
 import asyncio, base64, codecs, json, re
 from fastapi import FastAPI, Request
 
@@ -29,6 +30,8 @@ def build() -> FastAPI:
         system = " ".join(m["content"] for m in msgs if m["role"] == "system")
         users = [m["content"] for m in msgs if m["role"] == "user"]
         last = users[-1]
+        if mode == "hang":
+            await asyncio.sleep(3)
         if mode == "slow":
             await asyncio.sleep(0.25)
         if "17 multiplied by 23" in last:

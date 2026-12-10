@@ -16,6 +16,10 @@ from ..util import now, oid, paginate, to_json
 router = APIRouter(prefix="/api", tags=["settings"])
 HOSTED = {"anthropic", "openai", "gemini"}
 LOCAL_ENDPOINT_PROVIDERS = {"custom", "openai_compatible", "ollama", "vllm"}
+# The web tier proxies /api/* to this service and resets connections after ~30 s.
+# Keep the synchronous connection test comfortably below that so the browser
+# receives a structured timeout instead of a proxy-generated server error.
+MODEL_TEST_TIMEOUT = 15.0
 
 
 @router.patch("/profile")
@@ -236,5 +240,6 @@ async def test_model(mid: str, cu: CurrentUser = Depends(require("model:write"))
     if not key and m["provider"] in HOSTED:
         raise HTTPException(400, f"No {m['provider']} API key configured. Add it under Settings → API configuration.")
     p = build_provider(m["provider"], m["model"], key, m.get("endpoint"), extra)
-    r = await p.chat([{"role": "user", "content": "Reply with the single word OK."}], None, None, 8, None, 30)
-    return {"ok": r.status == "ok", "status": r.status, "latency_ms": r.latency_ms, "error": (r.error[:200] if r.status != "ok" else None)}
+    r = await p.chat([{"role": "user", "content": "Reply with the single word OK."}], None, None, 8, None, MODEL_TEST_TIMEOUT)
+    return {"ok": r.status == "ok", "status": r.status, "latency_ms": r.latency_ms, "timeout_s": MODEL_TEST_TIMEOUT,
+            "error": (r.error[:200] if r.status != "ok" else None)}

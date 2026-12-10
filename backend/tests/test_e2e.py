@@ -1,4 +1,4 @@
-import asyncio, json
+import asyncio, json, time
 from app import jobs
 from app.db import db
 from tests.conftest import PW, make_admin, make_user
@@ -16,6 +16,31 @@ async def run_assessment(cl, model_id, wait=True, **kw):
     if wait:
         await jobs.wait_inline()
     return aid
+
+
+async def test_model_connection_test_reports_latency(app, llm_url):
+    cl = await make_user(app, "mt-ok@example.com")
+    m = await setup_target(cl, llm_url, "safe")
+    r = await cl.post(f"/api/models/{m['id']}/test")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["ok"] is True and body["status"] == "ok" and body["error"] is None
+    assert body["latency_ms"] >= 0 and body["timeout_s"] == 15.0
+
+
+async def test_model_connection_test_bounds_slow_provider(app, llm_url, monkeypatch):
+    """A hanging provider must return a structured timeout below the web proxy limit."""
+    monkeypatch.setattr("app.routers.users.MODEL_TEST_TIMEOUT", 0.5)
+    cl = await make_user(app, "mt-slow@example.com")
+    m = await setup_target(cl, llm_url, "hang")
+    t0 = time.monotonic()
+    r = await cl.post(f"/api/models/{m['id']}/test")
+    elapsed = time.monotonic() - t0
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["ok"] is False and body["status"] == "timeout"
+    assert body["error"] == "request timed out" and body["timeout_s"] == 0.5
+    assert elapsed < 3, f"connection test blocked for {elapsed:.1f}s"
 
 
 async def test_vulnerable_target_produces_findings_and_low_score(app, llm_url):
