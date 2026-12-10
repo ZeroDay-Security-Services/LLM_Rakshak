@@ -12,7 +12,7 @@ export function SiteFooter() {
             <Logo />
             <p className="text-sm leading-relaxed text-muted-foreground">
               An open-source, evidence-aware security assessment platform for LLM applications. Created and maintained by
-              Ishan Chowdhury at ZeroDay Security Services.
+              Ishan Chowdhury, founder of ZeroDay Security Services.
             </p>
             <a
               href="mailto:zerodaysecurityservices@gmail.com"

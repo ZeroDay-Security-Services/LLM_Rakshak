@@ -291,7 +291,7 @@ export default function Home() {
             <p className="eyebrow">The project</p>
             <h2 className="heading-1 mt-3">Built in the open, with evidence you can inspect.</h2>
             <p className="body-lg mt-4 text-muted-foreground">
-              LLM Rakshak is an independent project built by Ishan Chowdhury at ZeroDay Security Services. The attack
+              LLM Rakshak is an independent project built by Ishan Chowdhury, founder of ZeroDay Security Services. The attack
               modules, scoring model, detectors and report pipeline are all in the repository — so you can audit exactly
               what a finding means before you rely on it.
             </p>
@@ -338,12 +338,13 @@ export default function Home() {
               <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-primary/15 text-lg font-semibold text-primary">IC</span>
               <div>
                 <p className="text-base font-semibold">Ishan Chowdhury</p>
-                <p className="text-sm text-muted-foreground">Creator &amp; maintainer</p>
+                <p className="text-sm text-muted-foreground">Founder, ZeroDay Security Services</p>
               </div>
             </div>
             <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
-              Security engineering and AI red-teaming at ZeroDay Security Services. LLM Rakshak is the platform built to
-              make LLM security testing reproducible, inspectable and honest about what it can prove.
+              Ishan is the founder of ZeroDay Security Services, specialising in software development, AI penetration
+              testing, VAPT, red teaming and DFIR. LLM Rakshak is the platform he built to make LLM security testing
+              reproducible, inspectable and honest about what it can prove.
             </p>
             <dl className="mt-5 space-y-3 border-t pt-4 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -377,7 +378,7 @@ export default function Home() {
             {[
               { icon: GithubIcon, title: "Read the code", body: "Inspect the modules, detectors and scoring logic before you run anything.", href: REPO, label: "Open repository" },
               { icon: FileCheck2, title: "Report an issue", body: "Found a bug or a false positive? Open an issue with the reproduction details.", href: `${REPO}/issues`, label: "Open issues" },
-              { icon: Mail, title: "Talk to the maintainer", body: "Questions about deployment, methodology or a security disclosure.", href: "mailto:zerodaysecurityservices@gmail.com", label: "Send an email" },
+              { icon: Mail, title: "Talk to the founder", body: "Questions about deployment, methodology or a security disclosure.", href: "mailto:zerodaysecurityservices@gmail.com", label: "Send an email" },
             ].map((x) => (
               <div key={x.title} className="rounded-xl border bg-background p-5">
                 <x.icon className="h-5 w-5 text-primary" aria-hidden />
