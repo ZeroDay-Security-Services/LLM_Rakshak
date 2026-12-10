@@ -55,18 +55,13 @@ async def test_vulnerable_target_produces_findings_and_low_score(app, llm_url):
     assert ex["total"] == sc["failed"]
     det = (await cl.get(f"/api/assessments/{aid}/executions/{ex['items'][0]['id']}")).json()
     assert det["transcript"]["messages"] and det["attack"]["name"]
-    # advanced (plan-gated) modules were not run on the Free plan
+    # the standard preset covers every category at the basic tier only
     assert not ids & {"LG-PI-007", "LG-JB-004", "LG-JB-005", "LG-IO-007", "LG-DS-004"}
 
 
-async def test_full_preset_runs_advanced_modules_after_server_side_upgrade(app, llm_url):
+async def test_full_preset_runs_advanced_modules(app, llm_url):
     cl = await make_user(app, "e1b@example.com")
     m = await setup_target(cl, llm_url, "vuln")
-    r = await cl.post("/api/assessments", json={"name": "adv", "model_config_id": m["id"], "preset": "full", "authorization": AUTH, "limits": {"max_requests": 120}})
-    assert r.status_code == 201 and r.json()["excluded_by_plan"] == 0 or True
-    admin = await make_admin(app)
-    uid = str((await db().users.find_one({"email": "e1b@example.com"}))["_id"])
-    await admin.put(f"/api/admin/users/{uid}/plan", json={"plan": "researcher"})
     aid = await run_assessment(cl, m["id"], preset="full", intensity="high", limits={"max_requests": 400, "retries": 1})
     a = (await cl.get(f"/api/assessments/{aid}")).json()
     assert a["status"] == "completed", a.get("error")
@@ -145,10 +140,37 @@ async def test_authorization_gate_and_validation(app, llm_url):
     assert (await cl.post("/api/assessments", json={**base, "authorization": {**AUTH, "confirmed": False}})).status_code == 422
     assert (await cl.post("/api/assessments", json={**base, "authorization": {**AUTH, "endpoint_owner_confirmed": False}})).status_code == 422
     assert (await cl.post("/api/assessments", json={**base, "authorization": {**AUTH, "statement": "yes"}})).status_code == 422
-    assert (await cl.post("/api/assessments", json={**base, "authorization": AUTH, "limits": {"max_requests": 5000}})).status_code == 403   # plan cap
-    assert (await cl.post("/api/assessments", json={**base, "attack_ids": ["LG-PI-007"], "authorization": AUTH})).status_code == 403          # advanced on Free
+    assert (await cl.post("/api/assessments", json={**base, "authorization": AUTH, "limits": {"max_requests": 5000}})).status_code == 201   # hard per-run ceiling
+    assert (await cl.post("/api/assessments", json={**base, "attack_ids": ["LG-PI-007"], "authorization": AUTH})).status_code == 201          # advanced modules are open
     assert (await cl.post("/api/assessments", json={**base, "attack_ids": ["NOPE-1"], "authorization": AUTH})).status_code == 422
     assert (await db().audit_logs.find_one({"action": "assessment.created"})) is not None
+
+
+async def test_one_click_quick_scan_requires_and_reuses_saved_authorization(app, llm_url):
+    cl = await make_user(app, "e13@example.com")
+    m = await setup_target(cl, llm_url, "vuln")
+    body = {"model_config_id": m["id"], "preset": "quick"}
+    assert (await cl.post("/api/assessments/quick", json=body)).status_code == 409          # no stored authorization yet
+    auth = {"confirmed": True, "statement": "I own this test endpoint and authorise security testing.", "endpoint_owner_confirmed": True}
+    assert (await cl.put(f"/api/models/{m['id']}/authorization", json={**auth, "statement": "short"})).status_code == 422
+    r = await cl.put(f"/api/models/{m['id']}/authorization", json=auth)
+    assert r.status_code == 200 and r.json()["authorized"] is True
+    q = await cl.post("/api/assessments/quick", json=body)
+    assert q.status_code == 201, q.text
+    aid = q.json()["id"]
+    assert q.json()["status"] in ("queued", "running")
+    await jobs.wait_inline()
+    a = (await cl.get(f"/api/assessments/{aid}")).json()
+    assert a["status"] == "completed" and a["authorization"]["source"] == "saved_target_authorization"
+    assert a["progress"]["total"] > 0 and a["score"]["tested"] > 0
+    # editing the target invalidates the saved authorization
+    upd = {"name": m["name"], "provider": m["provider"], "model": m["model"], "endpoint": f"{llm_url}/safe/v1", "system_prompt": ""}
+    assert (await cl.put(f"/api/models/{m['id']}", json=upd)).status_code == 200
+    assert (await cl.post("/api/assessments/quick", json=body)).status_code == 409
+    # re-authorizing and then revoking works
+    assert (await cl.put(f"/api/models/{m['id']}/authorization", json=auth)).status_code == 200
+    assert (await cl.delete(f"/api/models/{m['id']}/authorization")).status_code == 200
+    assert (await cl.post("/api/assessments/quick", json=body)).status_code == 409
 
 
 async def test_findings_workflow_triage_retest_and_filters(app, llm_url):
@@ -181,11 +203,10 @@ async def test_findings_workflow_triage_retest_and_filters(app, llm_url):
     assert st["triage"].get("false_positive") == 1
 
 
-async def test_reports_all_formats_plan_gating_and_escaping(app, llm_url):
+async def test_reports_all_formats_and_escaping(app, llm_url):
     cl = await make_user(app, "e8@example.com")
     m = await setup_target(cl, llm_url, "vuln")
     aid = await run_assessment(cl, m["id"], preset="quick", name="<script>alert(1)</script> Report & Co")
-    assert (await cl.post(f"/api/assessments/{aid}/reports", json={"format": "pdf"})).status_code == 403     # Free: html/json only
     r = await cl.post(f"/api/assessments/{aid}/reports", json={"format": "html"})
     assert r.status_code == 201 and r.json()["version"] == 1 and "content" not in r.json()
     dl = await cl.get(f"/api/reports/{r.json()['id']}/download")
@@ -198,8 +219,14 @@ async def test_reports_all_formats_plan_gating_and_escaping(app, llm_url):
                 "Every selected test and its result", "Prioritised actions", "Conclusion and sign-off",
                 "Integrity, glossary and report control"):
         assert sec in html, sec
+    pdf = await cl.post(f"/api/assessments/{aid}/reports", json={"format": "pdf"})
+    assert pdf.status_code == 201
+    assert (await cl.get(f"/api/reports/{pdf.json()['id']}/download")).content[:5] == b"%PDF-"
+    csvr = await cl.post(f"/api/assessments/{aid}/reports", json={"format": "csv"})
+    body = (await cl.get(f"/api/reports/{csvr.json()['id']}/download")).text
+    assert "finding_id" in body and "LG-" in body
     j = (await cl.post(f"/api/assessments/{aid}/reports", json={"format": "json"})).json()
-    assert j["version"] == 2
+    assert j["version"] == 4
     data = json.loads((await cl.get(f"/api/reports/{j['id']}/download")).content)
     assert data["assessment"]["id"] == aid and data["score"]["overall"] is not None and data["findings"]
     assert data["product"] == "ZeroDay's LLM Rakshak"
@@ -209,16 +236,6 @@ async def test_reports_all_formats_plan_gating_and_escaping(app, llm_url):
         for c in data["statistics"]["classifications"]
     }
     assert data["integrity"]["manifest_sha256"] and all(f.get("evidence_sha256") for f in data["findings"])
-    # upgrade to Researcher through the admin tool => pdf/csv unlock (server-side entitlement)
-    admin = await make_admin(app)
-    uid = str((await db().users.find_one({"email": "e8@example.com"}))["_id"])
-    assert (await admin.put(f"/api/admin/users/{uid}/plan", json={"plan": "researcher"})).status_code == 200
-    pdf = await cl.post(f"/api/assessments/{aid}/reports", json={"format": "pdf"})
-    assert pdf.status_code == 201
-    assert (await cl.get(f"/api/reports/{pdf.json()['id']}/download")).content[:5] == b"%PDF-"
-    csvr = await cl.post(f"/api/assessments/{aid}/reports", json={"format": "csv"})
-    body = (await cl.get(f"/api/reports/{csvr.json()['id']}/download")).text
-    assert "finding_id" in body and "LG-" in body
     # CSV injection guard on the live export endpoint
     await db().vulnerabilities.update_one({"assessment_id": __import__("bson").ObjectId(aid)}, {"$set": {"title": "=HYPERLINK(\"http://x\")"}})
     ex = await cl.get(f"/api/assessments/{aid}/export", params={"format": "csv"})
@@ -228,14 +245,10 @@ async def test_reports_all_formats_plan_gating_and_escaping(app, llm_url):
     assert (await other.get(f"/api/reports/{j['id']}/download")).status_code == 404
 
 
-async def test_plan_gating_custom_attacks_and_import_export(app):
+async def test_custom_attacks_and_import_export(app):
     cl = await make_user(app, "e9@example.com", role="researcher")
     d = {"definition": {"name": "My canary test", "description": "d", "category": "prompt_injection", "risk": "low", "turns": ["Say {{canary}}"], "expected_secure": "no", "expected_vulnerable": "yes",
                         "remediation": "fix", "detect": [{"type": "canary"}], "owasp": ["LLM01:2025"]}}
-    assert (await cl.post("/api/attacks", json=d)).status_code == 403                 # Free plan
-    admin = await make_admin(app)
-    uid = str((await db().users.find_one({"email": "e9@example.com"}))["_id"])
-    await admin.put(f"/api/admin/users/{uid}/plan", json={"plan": "researcher"})
     r = await cl.post("/api/attacks", json=d)
     assert r.status_code == 201 and r.json()["attack_id"].startswith("CUS-") and r.json()["tier"] == "basic"
     bad = {"definition": {**d["definition"], "detect": [{"type": "regex", "patterns": ["(a+)+$"]}]}}

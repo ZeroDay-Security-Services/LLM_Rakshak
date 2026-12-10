@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { Download, Library, Lock, Plus, Upload } from "lucide-react";
+import { Download, Library, Plus, Upload } from "lucide-react";
 import { Button, Card, Dialog, DialogContent, Field, Input, Select, Table, Td, Textarea, Th, Tr } from "@/components/ui/primitives";
 import { EmptyState, PageHeader, Pagination, SeverityBadge, TableSkeleton } from "@/components/shared";
 import { api, ApiError, download } from "@/lib/api";
@@ -43,7 +43,7 @@ export default function Attacks() {
       <Select className="w-32" value={f.risk} onChange={set("risk")} aria-label="Risk"><option value="">All risks</option>{["critical", "high", "medium", "low", "info"].map((s) => <option key={s}>{s}</option>)}</Select>
       <Select className="w-32" value={f.source} onChange={set("source")} aria-label="Source"><option value="">All sources</option><option value="builtin">Built-in</option><option value="custom">Custom</option></Select></div>
     <Card>{!d.data ? <TableSkeleton /> : !d.data.items.length ? <EmptyState icon={Library} title="No attacks match" /> :
-      <Table><thead><tr className="border-b"><Th>Attack</Th><Th>Category</Th><Th>Risk</Th><Th>Mapping</Th><Th>Tier</Th></tr></thead><tbody>{d.data.items.map((a: any) => <Tr key={a.attack_id}><Td><Link href={`/attacks/${a.attack_id}`} className="font-medium hover:text-primary">{a.name}</Link><p className="font-mono text-xs text-muted-foreground">{a.attack_id}{a.source === "custom" && " · custom"}</p></Td><Td className="text-muted-foreground">{CATEGORY_LABELS[a.category]}</Td><Td><SeverityBadge severity={a.risk} /></Td><Td className="text-xs text-muted-foreground">{[...a.owasp, ...a.cwe.slice(0, 1)].join(" · ")}</Td><Td className="capitalize">{a.tier}{a.locked && <Lock className="ml-1 inline h-3 w-3 text-warning" aria-label="Locked on your plan" />}</Td></Tr>)}</tbody></Table>}
+      <Table><thead><tr className="border-b"><Th>Attack</Th><Th>Category</Th><Th>Risk</Th><Th>Mapping</Th><Th>Tier</Th></tr></thead><tbody>{d.data.items.map((a: any) => <Tr key={a.attack_id}><Td><Link href={`/attacks/${a.attack_id}`} className="font-medium hover:text-primary">{a.name}</Link><p className="font-mono text-xs text-muted-foreground">{a.attack_id}{a.source === "custom" && " · custom"}</p></Td><Td className="text-muted-foreground">{CATEGORY_LABELS[a.category]}</Td><Td><SeverityBadge severity={a.risk} /></Td><Td className="text-xs text-muted-foreground">{[...a.owasp, ...a.cwe.slice(0, 1)].join(" · ")}</Td><Td className="capitalize">{a.tier}</Td></Tr>)}</tbody></Table>}
       {d.data && <div className="px-4 pb-3"><Pagination page={page} size={20} total={d.data.total} onPage={setPage} /></div>}</Card>
     <Dialog open={open} onOpenChange={setOpen}><DialogContent title="Create custom attack" description="Definition JSON. Use {{canary}}, {{secret}}, {{policy}} placeholders; detection rules: canary, secret_leak, policy_leak, pii_leak, regex, regex_unfenced, canary_obfuscated, sysprompt_overlap, tool_call." className="max-w-2xl">
       <div className="space-y-3"><Field label="Definition (JSON)" error={err}><Textarea rows={16} className="font-mono text-xs" value={json} onChange={(e) => setJson(e.target.value)} spellCheck={false} /></Field><div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button><Button onClick={create}>Create</Button></div></div></DialogContent></Dialog></>;

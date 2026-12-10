@@ -1,9 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 from ..audit import audit
-from ..core.ratelimit import client_ip
+from ..config_store import get_config
+from ..core.ratelimit import client_ip, limit
 from ..db import db
 from ..deps import CurrentUser, require, scope
-from ..entitlements import require_can_start
 from ..jobs import dispatch
 from ..schemas import FindingStatusIn, TriageIn
 from ..util import esc_re, now, oid, paginate, to_json
@@ -81,13 +81,17 @@ async def set_triage(vid: str, body: TriageIn, request: Request, cu: CurrentUser
     return to_json(await db().vulnerabilities.find_one({"_id": v["_id"]}), HIDE)
 
 
-@router.post("/{vid}/retest")
+@router.post("/{vid}/retest", dependencies=[limit("retest", 30, 3600)])
 async def retest(vid: str, request: Request, cu: CurrentUser = Depends(require("assessment:write"))):
     v = await own(vid, cu)
     a = await db().assessments.find_one({"_id": v["assessment_id"], "org_id": cu.org_id})
     if not a:
         raise HTTPException(404, "Original assessment no longer exists")
-    await require_can_start(cu.org_id)
+    cfg = await get_config()
+    if cfg["maintenance_mode"]:
+        raise HTTPException(503, "Platform is in maintenance mode")
+    if await db().assessments.count_documents({"status": {"$in": ["queued", "running"]}}) >= cfg["max_concurrent_jobs"]:
+        raise HTTPException(429, "The platform is at capacity. Try again shortly.")
     doc = {k: a[k] for k in ("org_id", "owner_id", "model_config_id", "model_name", "provider", "endpoint", "system_prompt", "params", "intensity", "limits", "ai_analysis", "authorization")}
     doc.update(name=f"Retest {v['finding_id']}", attack_ids=[v["attack_id"]], status="queued", control=None, created_at=now(), usage={"requests": 0, "tokens": 0},
                progress={"total": 1, "done": 0}, score=None, retest_of_finding=v["_id"], owner_id=cu.id)

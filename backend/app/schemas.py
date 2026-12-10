@@ -120,6 +120,14 @@ class AssessmentIn(BaseModel):
     notes: str = Field(default="", max_length=2000)
 
 
+class QuickScanIn(BaseModel):
+    """One-click assessment: the target must already carry a stored authorization."""
+    model_config_id: str = Field(min_length=24, max_length=24)
+    preset: Literal["quick", "standard", "full"] = "standard"
+    intensity: Literal["low", "medium", "high"] = "medium"
+    ai_analysis: bool = False
+
+
 class FindingStatusIn(BaseModel):
     status: Literal["new", "confirmed", "in_progress", "fixed", "retested", "closed"]
     note: str = Field(default="", max_length=1000)

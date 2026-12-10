@@ -68,15 +68,22 @@ export function ErrorState({ title = "Something went wrong", error, action }: { 
   );
 }
 
-export function StatCard({ label, value, hint, icon: Icon, tone }: { label: string; value: React.ReactNode; hint?: string; icon?: any; tone?: string }) {
+export function StatCard({ label, value, hint, icon: Icon, tone, className }: { label: string; value: React.ReactNode; hint?: string; icon?: any; tone?: string; className?: string }) {
+  const tile = tone?.includes("danger") ? "border-danger/25 bg-danger/10 text-danger"
+    : tone?.includes("warning") ? "border-warning/25 bg-warning/10 text-warning"
+      : tone?.includes("success") ? "border-success/25 bg-success/10 text-success"
+        : tone?.includes("cyan") ? "border-cyan/25 bg-cyan/10 text-cyan"
+          : "border-primary/20 bg-primary/10 text-primary";
   return (
-    <Card className="p-5">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">{label}</p>
-        {Icon && <Icon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />}
+    <Card className={cn("relative overflow-hidden p-5 transition-colors hover:border-border", className)}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[13px] font-medium text-muted-foreground">{label}</p>
+          <p className={cn("mt-2 text-3xl font-semibold tabular-nums tracking-tight", tone)}>{value}</p>
+        </div>
+        {Icon && <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border", tile)}><Icon className="h-4 w-4" aria-hidden /></span>}
       </div>
-      <p className={cn("mt-2 text-3xl font-semibold tabular-nums tracking-tight", tone)}>{value}</p>
-      {hint && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{hint}</p>}
+      {hint && <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{hint}</p>}
     </Card>
   );
 }

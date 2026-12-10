@@ -122,12 +122,19 @@ async def health(cu: CurrentUser = Depends(require("admin:read"))):
         r = get_redis(); await r.ping(); out["redis"] = {"ok": True, "queue_depth": await r.llen("celery")}
     except Exception as e:  # noqa
         out["redis"] = {"ok": False, "error": type(e).__name__}
-    try:
-        from ..worker import celery_app
-        pong = await asyncio.wait_for(asyncio.to_thread(lambda: celery_app.control.ping(timeout=1.0)), 3)
-        out["workers"] = {"ok": bool(pong), "count": len(pong or [])}
-    except Exception as e:  # noqa
-        out["workers"] = {"ok": False, "count": 0, "error": type(e).__name__}
+    task_backend = get_settings().task_backend
+    if task_backend == "inline":
+        # Inline mode runs assessments inside the API process, so there are no
+        # Celery workers to ping. Report that as healthy rather than "down".
+        out["workers"] = {"ok": True, "count": 0, "mode": "inline"}
+    else:
+        try:
+            from ..worker import celery_app
+            pong = await asyncio.wait_for(asyncio.to_thread(lambda: celery_app.control.ping(timeout=1.0)), 3)
+            out["workers"] = {"ok": bool(pong), "count": len(pong or []), "mode": "celery"}
+        except Exception as e:  # noqa
+            out["workers"] = {"ok": False, "count": 0, "mode": "celery", "error": type(e).__name__}
+    out["task_backend"] = task_backend
     out["jobs"] = {r["_id"]: r["n"] async for r in db().assessment_jobs.aggregate([{"$match": {"created_at": {"$gte": now() - timedelta(days=1)}}}, {"$group": {"_id": "$status", "n": {"$sum": 1}}}])}
     out["status"] = "ok" if out["database"]["ok"] and out["redis"]["ok"] else "degraded"
     return out

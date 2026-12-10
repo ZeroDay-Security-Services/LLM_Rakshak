@@ -8,26 +8,26 @@
 --------------------------------------------------------------------------- */
 @layer base {
   :root {
-    --background: 222 44% 5%;
-    --foreground: 210 32% 96%;
-    --card: 222 36% 8%;
-    --card-foreground: 210 32% 96%;
-    --primary: 217 91% 53%;
+    --background: 228 26% 4%;
+    --foreground: 216 26% 96%;
+    --card: 228 22% 7%;
+    --card-foreground: 216 26% 96%;
+    --primary: 217 92% 58%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 220 26% 13%;
-    --secondary-foreground: 210 32% 96%;
-    --muted: 220 24% 12%;
-    --muted-foreground: 215 18% 70%;
-    --accent: 219 26% 16%;
-    --accent-foreground: 210 32% 98%;
-    --border: 220 22% 18%;
-    --input: 220 20% 24%;
-    --ring: 217 91% 60%;
-    --cyan: 188 94% 43%;
-    --success: 142 71% 45%;
-    --warning: 38 92% 50%;
+    --secondary: 226 18% 12%;
+    --secondary-foreground: 216 26% 96%;
+    --muted: 227 17% 10%;
+    --muted-foreground: 220 14% 66%;
+    --accent: 226 18% 15%;
+    --accent-foreground: 216 26% 98%;
+    --border: 226 16% 16%;
+    --input: 226 14% 23%;
+    --ring: 217 92% 64%;
+    --cyan: 190 92% 52%;
+    --success: 152 66% 46%;
+    --warning: 38 95% 55%;
     --danger: 0 84% 60%;
-    --overlay: 222 44% 3%;
+    --overlay: 230 30% 2%;
 
     --radius: 0.75rem;
     --radius-sm: 0.5rem;
@@ -36,9 +36,9 @@
     --sidebar-width: 16.5rem;
     --sidebar-collapsed: 4.5rem;
 
-    --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.25);
-    --shadow-md: 0 8px 24px -12px rgb(0 0 0 / 0.55);
-    --shadow-lg: 0 24px 64px -24px rgb(0 0 0 / 0.7);
+    --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.3);
+    --shadow-md: 0 12px 32px -18px rgb(0 0 0 / 0.7);
+    --shadow-lg: 0 28px 72px -28px rgb(0 0 0 / 0.85);
 
     --z-base: 0;
     --z-sticky: 20;
@@ -47,25 +47,34 @@
     --z-toast: 60;
   }
 
-  .light {
-    --background: 210 30% 98%;
-    --foreground: 222 44% 11%;
-    --card: 0 0% 100%;
-    --card-foreground: 222 44% 11%;
-    --primary: 217 91% 45%;
+  /* The administrator area is deliberately red-accented so privileged tools
+     can never be mistaken for the ordinary workspace. */
+  .theme-admin {
+    --primary: 0 80% 58%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 220 20% 95%;
-    --secondary-foreground: 222 44% 11%;
-    --muted: 220 20% 96%;
+    --ring: 0 82% 64%;
+    --accent: 0 20% 15%;
+  }
+
+  .light {
+    --background: 216 30% 97%;
+    --foreground: 228 30% 12%;
+    --card: 0 0% 100%;
+    --card-foreground: 228 30% 12%;
+    --primary: 217 91% 46%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 218 22% 94%;
+    --secondary-foreground: 228 30% 12%;
+    --muted: 218 24% 95%;
     --muted-foreground: 220 12% 38%;
-    --accent: 220 20% 93%;
-    --accent-foreground: 222 44% 11%;
-    --border: 220 16% 87%;
-    --input: 220 14% 80%;
-    --ring: 217 91% 45%;
-    --cyan: 189 94% 32%;
-    --success: 142 64% 34%;
-    --warning: 32 90% 38%;
+    --accent: 218 22% 92%;
+    --accent-foreground: 228 30% 12%;
+    --border: 218 18% 86%;
+    --input: 218 15% 78%;
+    --ring: 217 91% 46%;
+    --cyan: 190 90% 32%;
+    --success: 152 62% 32%;
+    --warning: 32 92% 36%;
     --danger: 0 72% 45%;
     --shadow-sm: 0 1px 2px 0 rgb(15 23 42 / 0.06);
     --shadow-md: 0 12px 32px -18px rgb(15 23 42 / 0.25);
@@ -250,6 +259,45 @@
 
   .surface {
     @apply rounded-xl border bg-card shadow-sm;
+  }
+
+  /* Shared elevated surface. A very soft top highlight keeps large dark
+     panels from looking flat without resorting to heavy borders. */
+  .panel {
+    border: 1px solid hsl(var(--border) / 0.9);
+    background:
+      linear-gradient(180deg, hsl(0 0% 100% / 0.028), transparent 38%),
+      hsl(var(--card));
+    box-shadow: var(--shadow-sm);
+  }
+
+  .app-shell {
+    min-height: 100vh;
+    background:
+      radial-gradient(68rem 40rem at 8% -18%, hsl(var(--primary) / 0.1), transparent 62%),
+      radial-gradient(46rem 30rem at 100% -8%, hsl(var(--cyan) / 0.07), transparent 58%),
+      hsl(var(--background));
+  }
+
+  .theme-admin.app-shell {
+    background:
+      radial-gradient(60rem 36rem at 10% -16%, hsl(var(--danger) / 0.13), transparent 62%),
+      radial-gradient(42rem 28rem at 100% -6%, hsl(var(--warning) / 0.055), transparent 58%),
+      hsl(var(--background));
+  }
+
+  .sidebar-surface {
+    background:
+      linear-gradient(180deg, hsl(0 0% 100% / 0.025), transparent 24%),
+      hsl(var(--card) / 0.72);
+    backdrop-filter: blur(18px);
+  }
+
+  .text-gradient {
+    background: linear-gradient(110deg, hsl(var(--foreground)) 24%, hsl(var(--primary)) 92%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
   }
 
   .hairline {

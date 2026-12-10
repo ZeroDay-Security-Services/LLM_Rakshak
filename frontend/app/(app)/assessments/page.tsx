@@ -95,7 +95,7 @@ export default function Assessments() {
                       <Td className="max-w-[18rem]"><Link href={`/assessments/${a.id}`} className="block truncate font-medium hover:text-primary">{a.name}</Link><p className="text-xs text-muted-foreground">{a.preset ?? "custom"}{a.intensity ? ` · ${a.intensity}` : ""}</p></Td>
                       <Td className="max-w-[12rem] truncate text-muted-foreground">{a.provider}/{a.model_name}</Td>
                       <Td><StatusBadge status={a.status} /></Td>
-                      <Td className={`tabular-nums font-semibold ${scoreColor(a.score?.overall)}`}>{a.score?.overall ?? "—"}{a.score?.provisional && <span className="ml-1 text-[10px] font-normal text-warning">prov.</span>}</Td>
+                      <Td className={`tabular-nums font-semibold ${scoreColor(a.score?.overall)}`}>{a.score?.overall ?? "—"}{a.score?.provisional && <span className="ml-1 text-[11px] font-normal text-warning">prov.</span>}</Td>
                       <Td className="tabular-nums">{a.score ? a.score.failed : a.progress ? `${a.progress.done}/${a.progress.total}` : "—"}</Td>
                       <Td className="whitespace-nowrap text-muted-foreground">{fmtDate(a.created_at)}</Td>
                       <Td className="text-right"><Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); router.push(`/assessments/${a.id}`); }}>Open</Button></Td>

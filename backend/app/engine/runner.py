@@ -6,7 +6,6 @@ from ..audit import audit
 from ..core import security
 from ..core.config import get_settings
 from ..db import db
-from ..entitlements import PLANS, effective_plan
 from ..util import now
 from . import analysis, classification, detectors
 from .providers import build_provider, ProviderResponse
@@ -208,8 +207,7 @@ async def _load_credential(a: dict) -> tuple[str | None, dict]:
 
 
 async def get_analyzer(a: dict):
-    plan_name, plan = await effective_plan(a["org_id"])
-    if not (a.get("ai_analysis") and plan["ai_analysis"]):
+    if not a.get("ai_analysis"):
         return None
     s = get_settings()
     c = await db().api_credentials.find_one({"owner_id": a["owner_id"], "provider": "anthropic"})

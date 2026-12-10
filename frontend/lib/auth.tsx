@@ -6,7 +6,20 @@ import { api, ApiError } from "./api";
 export type Me = {
   user: { id: string; email: string; name: string; role: string; organization?: string; job_title?: string; has_avatar: boolean; preferences?: any };
   organization: { id: string; name: string }; org_role: string; permissions: string[];
-  plan: { name: string; label: string; tiers: string[]; report_formats: string[]; assessments_per_month: number; max_requests_per_assessment: number; ai_analysis: boolean; custom_attacks: boolean; members: number };
+  plan: {
+    name: string;
+    label: string;
+    tiers: string[];
+    report_formats: string[];
+    // Scanning is unmetered for every workspace; the monthly quota is null.
+    assessments_per_month: number | null;
+    max_requests_per_assessment: number | null;
+    concurrent_assessments: number | null;
+    ai_analysis: boolean;
+    custom_attacks: boolean;
+    members: number;
+    analytics?: string;
+  };
   usage: { assessments: number; running: number; members: number };
 };
 type Ctx = { me: Me | null; loading: boolean; can: (p: string) => boolean; reload: () => Promise<void>; logout: () => Promise<void> };

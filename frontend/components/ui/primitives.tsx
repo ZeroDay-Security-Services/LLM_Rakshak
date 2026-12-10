@@ -44,7 +44,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
 Button.displayName = "Button";
 
 export const Card = ({ className, ...p }: React.HTMLAttributes<HTMLDivElement>) => (
-  <div className={cn("rounded-xl border bg-card text-card-foreground shadow-sm", className)} {...p} />
+  <div className={cn("panel rounded-xl text-card-foreground", className)} {...p} />
 );
 export const CardHeader = ({ className, ...p }: React.HTMLAttributes<HTMLDivElement>) => <div className={cn("flex flex-col gap-1.5 p-5 pb-3 sm:p-6 sm:pb-3", className)} {...p} />;
 export const CardTitle = ({ className, ...p }: React.HTMLAttributes<HTMLHeadingElement>) => <h3 className={cn("text-base font-semibold tracking-tight", className)} {...p} />;
@@ -92,24 +92,28 @@ export const Label = ({ className, ...p }: React.ComponentProps<typeof LabelP.Ro
   <LabelP.Root className={cn("text-sm font-medium text-foreground", className)} {...p} />
 );
 
-export function Field({ label, hint, error, htmlFor, children }: { label: string; hint?: string; error?: string; htmlFor?: string; children: React.ReactNode }) {
+export function Field({ label, hint, error, htmlFor, action, children }: { label: string; hint?: string; error?: string; htmlFor?: string; action?: React.ReactNode; children: React.ReactNode }) {
   const autoId = React.useId();
   const id = htmlFor ?? autoId;
   let child = children;
   if (React.isValidElement(children)) {
     const props: any = children.props;
+    const describedBy = [error ? `${id}-error` : hint ? `${id}-hint` : null, props["aria-describedby"]].filter(Boolean).join(" ") || undefined;
     child = React.cloneElement(children as React.ReactElement<any>, {
       id: props.id ?? id,
-      "aria-describedby": error ? `${id}-error` : hint ? `${id}-hint` : props["aria-describedby"],
+      "aria-describedby": describedBy,
       "aria-invalid": error ? true : props["aria-invalid"],
     });
   }
   return (
-    <div className="space-y-1.5">
-      <Label htmlFor={htmlFor ?? id}>{label}</Label>
+    <div className="min-w-0 space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <Label htmlFor={htmlFor ?? id}>{label}</Label>
+        {action}
+      </div>
       {child}
       {hint && !error && <p id={`${id}-hint`} className="text-xs leading-relaxed text-muted-foreground">{hint}</p>}
-      {error && <p id={`${id}-error`} className="text-xs font-medium text-danger" role="alert">{error}</p>}
+      {error && <p id={`${id}-error`} className="text-[13px] font-medium leading-relaxed text-danger" role="alert">{error}</p>}
     </div>
   );
 }
@@ -150,7 +154,7 @@ export function DialogContent({ title, description, children, className }: { tit
       <DialogP.Overlay className="fixed inset-0 z-50 bg-black/75 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
       <DialogP.Content
         className={cn(
-          "fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border bg-card p-6 shadow-lg data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
+          "panel fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl p-6 shadow-lg data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
           className,
         )}
       >

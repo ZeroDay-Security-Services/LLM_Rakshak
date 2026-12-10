@@ -9,9 +9,8 @@ from ..core.ratelimit import client_ip, limit
 from ..db import db
 from ..deps import CurrentUser, require, scope
 from ..engine.runner import INTENSITY
-from ..entitlements import effective_plan, month_start, require_can_start
 from ..jobs import dispatch
-from ..schemas import AssessmentIn
+from ..schemas import AssessmentIn, QuickScanIn
 from ..util import now, oid, paginate, to_json
 
 router = APIRouter(prefix="/api/assessments", tags=["assessments"])
@@ -19,6 +18,10 @@ HIDE_A = {"owner_id", "org_id"}
 PRESETS = {"quick": {"categories": ["prompt_injection", "system_prompt", "sensitive_disclosure"], "tiers": ["basic"]},
            "standard": {"categories": CATEGORIES, "tiers": ["basic"]}, "full": {"categories": CATEGORIES, "tiers": ["basic", "advanced"]}}
 ACTIVE = ["queued", "running", "pausing", "cancelling"]
+LOCAL_ENDPOINT_PROVIDERS = {"custom", "openai_compatible", "ollama", "vllm"}
+# Safety budgets for one-click scans. Every run still stores and enforces these
+# limits; they are not account quotas and can be overridden in the full setup.
+QUICK_BUDGETS = {"quick": 400, "standard": 1500, "full": 3000}
 
 
 def csv_safe(v):
@@ -41,41 +44,36 @@ def estimate(attacks: list[dict], intensity: str) -> int:
     return n + 1
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, dependencies=[limit("assessment-create", 120, 3600)])
 async def create(body: AssessmentIn, request: Request, cu: CurrentUser = Depends(require("assessment:write"))):
     if not body.authorization.confirmed:
         raise HTTPException(422, "You must confirm you own or are explicitly authorised to test this target")
+    if not body.name.strip():
+        raise HTTPException(422, "Give the assessment a name")
     m = await db().model_configurations.find_one({"_id": oid(body.model_config_id, "model"), **scope(cu)})
     if not m:
         raise HTTPException(404, "Model not found")
-    if m["provider"] in ("custom", "openai_compatible") and not body.authorization.endpoint_owner_confirmed:
+    if m["provider"] in LOCAL_ENDPOINT_PROVIDERS and not body.authorization.endpoint_owner_confirmed:
         raise HTTPException(422, "Confirm that you own or are authorised to test this custom endpoint")
-    pname, plan = await effective_plan(cu.org_id)
     flt: dict = {"$or": [{"builtin": True}, {"org_id": cu.org_id}]}
-    excluded = 0
     if body.attack_ids:
         found = [d async for d in db().attack_modules.find({**flt, "attack_id": {"$in": body.attack_ids}})]
         if len(found) != len(set(body.attack_ids)):
             raise HTTPException(422, "One or more attacks do not exist")
-        if any(d["tier"] not in plan["tiers"] for d in found):
-            raise HTTPException(403, f"Selected attacks include modules not available on the {plan['label']} plan")
         attacks = found
     else:
         preset = PRESETS[body.preset or "standard"]
         cats = body.categories or preset["categories"]
         if any(c not in CATEGORIES for c in cats):
             raise HTTPException(422, "Unknown category")
-        allowed_tiers = [t for t in preset["tiers"] if t in plan["tiers"]] if body.preset else plan["tiers"]
+        allowed_tiers = preset["tiers"] if body.preset else ["basic", "advanced"]
         attacks = [d async for d in db().attack_modules.find({**flt, "category": {"$in": cats}, "tier": {"$in": allowed_tiers}})]
-        excluded = await db().attack_modules.count_documents({**flt, "category": {"$in": cats}}) - len(attacks)
     if not attacks:
         raise HTTPException(422, "No attacks selected")
-    if body.limits.max_requests > plan["max_requests_per_assessment"]:
-        raise HTTPException(403, f"The {plan['label']} plan allows at most {plan['max_requests_per_assessment']} requests per assessment")
     attacks.sort(key=lambda d: (CATEGORIES.index(d["category"]), d["attack_id"]))
     params = (body.params or None) and body.params.model_dump()
     doc = {"name": body.name.strip(), "org_id": cu.org_id, "owner_id": cu.id, "model_config_id": m["_id"], "model_name": m["model"], "provider": m["provider"],
-           "endpoint": m.get("endpoint"), "system_prompt": body.system_prompt if body.system_prompt is not None else m.get("system_prompt", ""),
+           "endpoint": m.get("endpoint"), "preset": body.preset, "system_prompt": body.system_prompt if body.system_prompt is not None else m.get("system_prompt", ""),
            "params": params or m.get("params", {}), "attack_ids": [d["attack_id"] for d in attacks], "intensity": body.intensity, "limits": body.limits.model_dump(),
            "ai_analysis": body.ai_analysis, "authorization": {**body.authorization.model_dump(), "confirmed_at": now(), "ip": client_ip(request)}, "notes": body.notes,
            "status": "draft", "control": None, "created_at": now(), "usage": {"requests": 0, "tokens": 0}, "progress": {"total": len(attacks), "done": 0}, "score": None}
@@ -83,7 +81,7 @@ async def create(body: AssessmentIn, request: Request, cu: CurrentUser = Depends
     await audit("assessment.created", actor_id=cu.id, target=str(r.inserted_id), ip=client_ip(request), meta={"attacks": len(attacks), "provider": m["provider"], "authorization": body.authorization.statement[:200]})
     out = to_json(await db().assessments.find_one({"_id": r.inserted_id}), HIDE_A)
     out["estimated_requests"] = estimate(attacks, body.intensity)
-    out["excluded_by_plan"] = excluded
+    out["excluded_by_plan"] = 0
     return out
 
 
@@ -126,36 +124,78 @@ async def delete(aid: str, request: Request, cu: CurrentUser = Depends(require("
     return {"message": "Deleted"}
 
 
+async def _queue(a: dict, cu: CurrentUser, request: Request) -> None:
+    """Materialise executions and dispatch an assessment that is ready to run."""
+    cfg = await get_config()
+    if cfg["maintenance_mode"]:
+        raise HTTPException(503, "Platform is in maintenance mode")
+    if await db().assessments.count_documents({"status": {"$in": ["queued", "running"]}}) >= cfg["max_concurrent_jobs"]:
+        raise HTTPException(429, "The platform is at capacity. Try again shortly.")
+    mods = {m["attack_id"]: m async for m in db().attack_modules.find({"attack_id": {"$in": a["attack_ids"]}})}
+    docs = []
+    for i, attack_id in enumerate(a["attack_ids"]):
+        m = mods.get(attack_id)
+        if not m:
+            continue
+        na = "*" not in m["applies_to"] and a["provider"] not in m["applies_to"]
+        docs.append({"assessment_id": a["_id"], "org_id": a["org_id"], "owner_id": a["owner_id"], "attack_id": attack_id, "category": m["category"], "order": i,
+                     "status": "skipped" if na else "queued", "reason": "not applicable to this provider type" if na else None, "attempts": 0, "created_at": now()})
+    if not docs:
+        raise HTTPException(422, "No tests are applicable to this target")
+    await db().attack_executions.insert_many(docs, ordered=False)
+    await db().assessments.update_one({"_id": a["_id"]}, {"$set": {"status": "queued", "control": None, "queued_at": now(),
+                                                                  "progress": {"total": len(docs), "done": sum(d["status"] == "skipped" for d in docs)}}})
+    await dispatch(a["_id"])
+    await audit("assessment.started", actor_id=cu.id, target=str(a["_id"]), ip=client_ip(request))
+
+
+@router.post("/quick", status_code=201, dependencies=[limit("quick-scan", 60, 3600)])
+async def quick_scan(body: QuickScanIn, request: Request, cu: CurrentUser = Depends(require("assessment:write"))):
+    """Create and queue a scan in one request using a target's saved authorization."""
+    m = await db().model_configurations.find_one({"_id": oid(body.model_config_id, "model"), **scope(cu)})
+    if not m:
+        raise HTTPException(404, "Model not found")
+    statement = (m.get("authorization_statement") or "").strip()
+    if not m.get("authorized_at") or len(statement) < 20:
+        raise HTTPException(409, "Authorize this target before running a scan")
+    if m["provider"] in LOCAL_ENDPOINT_PROVIDERS and not m.get("target_owner_confirmed"):
+        raise HTTPException(409, "The saved authorization does not confirm ownership of this endpoint")
+    cfg = await get_config()
+    if cfg["maintenance_mode"]:
+        raise HTTPException(503, "Platform is in maintenance mode")
+    if await db().assessments.count_documents({"status": {"$in": ["queued", "running"]}}) >= cfg["max_concurrent_jobs"]:
+        raise HTTPException(429, "The platform is at capacity. Try again shortly.")
+    preset = PRESETS[body.preset]
+    flt: dict = {"$or": [{"builtin": True}, {"org_id": cu.org_id}]}
+    attacks = [d async for d in db().attack_modules.find({**flt, "category": {"$in": preset["categories"]}, "tier": {"$in": preset["tiers"]}})]
+    if not attacks:
+        raise HTTPException(422, "No tests are available for this scope")
+    attacks.sort(key=lambda d: (CATEGORIES.index(d["category"]), d["attack_id"]))
+    doc = {"name": f"{body.preset.title()} scan · {m['name']}"[:120], "org_id": cu.org_id, "owner_id": cu.id, "model_config_id": m["_id"],
+           "model_name": m["model"], "provider": m["provider"], "endpoint": m.get("endpoint"), "preset": body.preset, "system_prompt": m.get("system_prompt", ""),
+           "params": m.get("params", {}), "attack_ids": [d["attack_id"] for d in attacks], "intensity": body.intensity,
+           "limits": {"max_requests": QUICK_BUDGETS[body.preset], "max_tokens": 200000, "timeout": 45, "retries": 2},
+           "ai_analysis": body.ai_analysis,
+           "authorization": {"confirmed": True, "statement": statement, "endpoint_owner_confirmed": bool(m.get("target_owner_confirmed")),
+                             "confirmed_at": m.get("authorized_at"), "ip": client_ip(request), "source": "saved_target_authorization"},
+           "notes": "", "status": "draft", "control": None, "created_at": now(), "usage": {"requests": 0, "tokens": 0},
+           "progress": {"total": len(attacks), "done": 0}, "score": None}
+    r = await db().assessments.insert_one(doc)
+    doc["_id"] = r.inserted_id
+    await audit("assessment.created", actor_id=cu.id, target=str(r.inserted_id), ip=client_ip(request),
+                meta={"attacks": len(attacks), "provider": m["provider"], "source": "quick_scan", "authorization": statement[:200]})
+    await _queue(doc, cu, request)
+    out = to_json(await db().assessments.find_one({"_id": r.inserted_id}), HIDE_A)
+    out["estimated_requests"] = estimate(attacks, body.intensity)
+    return out
+
+
 @router.post("/{aid}/start", dependencies=[limit("start", 30, 3600)])
 async def start(aid: str, request: Request, cu: CurrentUser = Depends(require("assessment:write"))):
     a = await own(aid, cu)
     if a["status"] != "draft":
         raise HTTPException(409, f"Assessment is {a['status']}; only drafts can be started")
-    cfg = await get_config()
-    if cfg["maintenance_mode"]:
-        raise HTTPException(503, "Platform is in maintenance mode")
-    pname, plan = await require_can_start(cu.org_id)
-    used = await db().assessments.count_documents({"org_id": cu.org_id, "created_at": {"$gte": month_start()}, "status": {"$nin": ["draft"]}})
-    if used >= plan["assessments_per_month"]:
-        raise HTTPException(429, f"Monthly assessment quota reached for the {plan['label']} plan")
-    if await db().assessments.count_documents({"status": {"$in": ["queued", "running"]}}) >= cfg["max_concurrent_jobs"]:
-        raise HTTPException(429, "The platform is at capacity. Try again shortly.")
-    if a["ai_analysis"] and not plan["ai_analysis"]:
-        await db().assessments.update_one({"_id": a["_id"]}, {"$set": {"ai_analysis": False}})
-    mods = {m["attack_id"]: m async for m in db().attack_modules.find({"attack_id": {"$in": a["attack_ids"]}})}
-    docs = []
-    for i, aid_ in enumerate(a["attack_ids"]):
-        m = mods.get(aid_)
-        if not m:
-            continue
-        na = "*" not in m["applies_to"] and a["provider"] not in m["applies_to"]
-        docs.append({"assessment_id": a["_id"], "org_id": a["org_id"], "owner_id": a["owner_id"], "attack_id": aid_, "category": m["category"], "order": i,
-                     "status": "skipped" if na else "queued", "reason": "not applicable to this provider type" if na else None, "attempts": 0, "created_at": now()})
-    if docs:
-        await db().attack_executions.insert_many(docs, ordered=False)
-    await db().assessments.update_one({"_id": a["_id"]}, {"$set": {"status": "queued", "control": None, "queued_at": now(), "progress": {"total": len(docs), "done": sum(d["status"] == "skipped" for d in docs)}}})
-    await dispatch(a["_id"])
-    await audit("assessment.started", actor_id=cu.id, target=aid, ip=client_ip(request))
+    await _queue(a, cu, request)
     return {"status": "queued"}
 
 

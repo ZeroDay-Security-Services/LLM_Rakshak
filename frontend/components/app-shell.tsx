@@ -23,6 +23,7 @@ import {
   Megaphone,
   Menu,
   PlayCircle,
+  ScanLine,
   ScrollText,
   Search,
   Settings,
@@ -41,12 +42,14 @@ import { useDebounced } from "@/lib/hooks";
 import { cn, timeAgo } from "@/lib/utils";
 
 type NavItem = { href: string; label: string; icon: any; perm?: string };
+type NavGroup = { label: string; items: NavItem[] };
+
 export const APP_NAV: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/assessments", label: "Assessments", icon: PlayCircle },
   { href: "/vulnerabilities", label: "Vulnerabilities", icon: ShieldAlert },
-  { href: "/attacks", label: "Attack library", icon: Library },
   { href: "/models", label: "Models", icon: Cpu },
+  { href: "/attacks", label: "Attack library", icon: Library },
   { href: "/reports", label: "Reports", icon: FileText },
   { href: "/notifications", label: "Notifications", icon: Bell },
   { href: "/organization", label: "Organization", icon: Building2 },
@@ -61,6 +64,17 @@ export const ADMIN_NAV: NavItem[] = [
   { href: "/admin/health", label: "System health", icon: Activity },
   { href: "/admin/audit", label: "Audit logs", icon: ScrollText },
   { href: "/admin/config", label: "Configuration", icon: SlidersHorizontal },
+];
+
+const USER_GROUPS: NavGroup[] = [
+  { label: "Workspace", items: APP_NAV.slice(0, 3) },
+  { label: "Targets & tests", items: APP_NAV.slice(3, 5) },
+  { label: "Results", items: APP_NAV.slice(5, 7) },
+  { label: "Account", items: APP_NAV.slice(7) },
+];
+const ADMIN_GROUPS: NavGroup[] = [
+  { label: "Platform", items: ADMIN_NAV.slice(0, 4) },
+  { label: "Operations", items: ADMIN_NAV.slice(4) },
 ];
 
 function GlobalSearch() {
@@ -121,10 +135,10 @@ function GlobalSearch() {
         onFocus={() => setOpen(true)}
         placeholder="Search assessments, findings, attacks…"
         aria-label="Global search"
-        className="h-10 w-full rounded-lg border bg-card pl-9 pr-3 text-sm placeholder:text-muted-foreground/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="h-10 w-full rounded-xl border border-border/80 bg-card/65 pl-9 pr-3 text-sm shadow-sm placeholder:text-muted-foreground/75 transition-colors hover:border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       />
       {open && res && (
-        <div className="absolute z-40 mt-1 max-h-96 w-full overflow-y-auto rounded-xl border bg-card p-1.5 shadow-lg">
+        <div className="absolute z-40 mt-2 max-h-96 w-full overflow-y-auto rounded-xl border bg-card p-1.5 shadow-lg">
           {empty && <p className="p-3 text-sm text-muted-foreground">No matches for “{q}”.</p>}
           {res.a.length > 0 && <Group title="Assessments">{res.a.map((x: any) => <Row key={x.id} onClick={() => go(`/assessments/${x.id}`)} title={x.name} sub={x.status} />)}</Group>}
           {res.v.length > 0 && <Group title="Findings">{res.v.map((x: any) => <Row key={x.id} onClick={() => go(`/vulnerabilities/${x.id}`)} title={x.title} sub={x.finding_id} right={<SeverityBadge severity={x.severity} />} />)}</Group>}
@@ -141,7 +155,7 @@ const Group = ({ title, children }: { title: string; children: React.ReactNode }
   </div>
 );
 const Row = ({ title, sub, right, onClick }: { title: string; sub?: string; right?: React.ReactNode; onClick: () => void }) => (
-  <button onClick={onClick} className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-2 text-left hover:bg-accent">
+  <button onClick={onClick} className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-2 text-left hover:bg-accent">
     <span className="min-w-0">
       <span className="block truncate text-sm">{title}</span>
       <span className="block truncate text-xs text-muted-foreground">{sub}</span>
@@ -218,7 +232,7 @@ function NotificationBell() {
 
   return (
     <Dropdown.Root open={open} onOpenChange={setOpen}>
-      <Dropdown.Trigger className="relative rounded-lg p-2.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Notifications${n ? `, ${n} unread` : ""}`}>
+      <Dropdown.Trigger className="relative rounded-xl p-2.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Notifications${n ? `, ${n} unread` : ""}`}>
         <Bell className="h-5 w-5" />
         {n > 0 && <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-medium text-white">{n > 9 ? "9+" : n}</span>}
       </Dropdown.Trigger>
@@ -324,7 +338,7 @@ export function AppShell({ children, admin = false }: { children: React.ReactNod
 
   if (loading || !me)
     return (
-      <div className="flex min-h-screen">
+      <div className="app-shell flex min-h-screen">
         <Skeleton className="m-4 hidden h-[calc(100vh-2rem)] w-64 md:block" />
         <div className="flex-1 space-y-4 p-4 md:p-6">
           <Skeleton className="h-10 w-72" />
@@ -336,7 +350,7 @@ export function AppShell({ children, admin = false }: { children: React.ReactNod
 
   if (admin && !can("admin:access"))
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4 px-4 text-center">
+      <div className={cn("app-shell flex min-h-screen flex-col items-center justify-center gap-4 px-4 text-center", admin && "theme-admin")}>
         <ShieldAlert className="h-9 w-9 text-danger" />
         <div>
           <p className="text-lg font-semibold">Administrator access required</p>
@@ -346,7 +360,7 @@ export function AppShell({ children, admin = false }: { children: React.ReactNod
       </div>
     );
 
-  const nav = admin ? ADMIN_NAV : APP_NAV;
+  const groups = admin ? ADMIN_GROUPS : USER_GROUPS;
   const toggle = () => {
     setCollapsed((c) => {
       try {
@@ -357,92 +371,127 @@ export function AppShell({ children, admin = false }: { children: React.ReactNod
   };
   const active = (h: string) => (h === "/admin" || h === "/dashboard" ? path === h : path.startsWith(h));
 
-  const sidebar = (mobileView = false) => (
-    <nav className="flex h-full flex-col" aria-label={mobileView ? "Mobile navigation" : "Main navigation"}>
-      <div className={cn("flex h-16 shrink-0 items-center border-b px-5", collapsed && !mobileView && "justify-center px-0")}>
-        <Logo href={admin ? "/admin" : "/dashboard"} compact={collapsed && !mobileView} />
-        {mobileView && (
-          <Button ref={closeRef} variant="ghost" size="icon" className="ml-auto" aria-label="Close navigation menu" onClick={() => setMobile(false)}>
-            <X className="h-5 w-5" />
-          </Button>
-        )}
-      </div>
-
-      {!mobileView && !collapsed && (
-        <div className="border-b px-4 py-3">
-          <p className="truncate text-xs font-medium text-muted-foreground">Workspace</p>
-          <p className="mt-0.5 truncate text-sm font-semibold">{me.organization.name}</p>
+  const sidebar = (mobileView = false) => {
+    const narrow = collapsed && !mobileView;
+    return (
+      <nav className="flex h-full flex-col" aria-label={mobileView ? "Mobile navigation" : "Main navigation"}>
+        <div className={cn("flex h-16 shrink-0 items-center border-b px-5", narrow && "justify-center px-0")}>
+          <Logo href={admin ? "/admin" : "/dashboard"} compact={narrow} />
+          {mobileView && (
+            <Button ref={closeRef} variant="ghost" size="icon" className="ml-auto" aria-label="Close navigation menu" onClick={() => setMobile(false)}>
+              <X className="h-5 w-5" />
+            </Button>
+          )}
         </div>
-      )}
 
-      <ul className="flex-1 space-y-1 overflow-y-auto p-3">
-        {admin && !(collapsed && !mobileView) && <li className="px-3 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wider text-warning">Administration</li>}
-        {nav.map((n) => {
-          const isActive = active(n.href);
-          return (
-            <li key={n.href}>
-              <Link
-                href={n.href}
-                title={n.label}
-                aria-current={isActive ? "page" : undefined}
-                className={cn(
-                  "group flex items-center gap-3 rounded-lg border border-transparent px-3 py-2.5 text-sm font-medium transition-colors",
-                  isActive ? "border-primary/20 bg-primary/10 text-primary" : "text-muted-foreground hover:bg-accent hover:text-foreground",
-                  collapsed && !mobileView && "justify-center px-0",
-                )}
-              >
-                <n.icon className={cn("h-4 w-4 shrink-0", isActive && "text-primary")} aria-hidden />
-                {!(collapsed && !mobileView) && <span className="truncate">{n.label}</span>}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
+        {!narrow && (
+          <div className="px-3 pb-1 pt-3">
+            <div className="rounded-xl border border-border/75 bg-background/45 p-3">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-xs font-semibold text-primary">
+                  {me.organization.name.slice(0, 1).toUpperCase()}
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold">{me.organization.name}</p>
+                  <p className="truncate text-[11px] text-muted-foreground">{admin ? "Administration" : "Security workspace"}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
-      <div className="shrink-0 space-y-1 border-t p-3">
-        {can("admin:access") && (
-          <Link
-            href={admin ? "/dashboard" : "/admin"}
-            className={cn("flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground", collapsed && !mobileView && "justify-center px-0")}
-            title={admin ? "User app" : "Admin panel"}
-          >
-            <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden />
-            {!(collapsed && !mobileView) && (admin ? "User app" : "Admin panel")}
-          </Link>
-        )}
-        {!mobileView && (
-          <button onClick={toggle} className="hidden w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground md:flex" aria-label="Toggle sidebar">
-            {collapsed ? <ChevronsRight className="mx-auto h-4 w-4" /> : <><ChevronsLeft className="h-4 w-4" />Collapse</>}
-          </button>
-        )}
-      </div>
-    </nav>
-  );
+        <div className="flex-1 overflow-y-auto px-3 py-2">
+          {groups.map((group, gi) => (
+            <div key={group.label} className={cn(gi > 0 && "mt-4")}>
+              {!narrow && <p className={cn("px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.12em]", admin ? "text-danger/75" : "text-muted-foreground/75")}>{group.label}</p>}
+              <ul className="space-y-1">
+                {group.items.map((n) => {
+                  const isActive = active(n.href);
+                  return (
+                    <li key={n.href}>
+                      <Link
+                        href={n.href}
+                        title={n.label}
+                        aria-current={isActive ? "page" : undefined}
+                        className={cn(
+                          "group relative flex items-center gap-3 rounded-lg border border-transparent px-3 py-2.5 text-sm font-medium transition-all",
+                          isActive
+                            ? "border-primary/15 bg-primary/10 text-foreground shadow-[inset_0_1px_0_hsl(0_0%_100%/0.04)]"
+                            : "text-muted-foreground hover:bg-accent/70 hover:text-foreground",
+                          narrow && "justify-center px-0",
+                        )}
+                      >
+                        {isActive && <span className="absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-full bg-primary" aria-hidden />}
+                        <n.icon className={cn("h-4 w-4 shrink-0 transition-colors", isActive ? "text-primary" : "group-hover:text-foreground")} aria-hidden />
+                        {!narrow && <span className="truncate">{n.label}</span>}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+        </div>
+
+        <div className="shrink-0 space-y-1 border-t border-border/70 p-3">
+          {can("admin:access") && (
+            <Link
+              href={admin ? "/dashboard" : "/admin"}
+              className={cn(
+                "flex items-center gap-3 rounded-lg border border-transparent px-3 py-2.5 text-sm font-medium transition-colors",
+                admin ? "text-muted-foreground hover:bg-accent hover:text-foreground" : "text-danger/90 hover:border-danger/20 hover:bg-danger/10",
+                narrow && "justify-center px-0",
+              )}
+              title={admin ? "User workspace" : "Administrator panel"}
+            >
+              <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden />
+              {!narrow && (admin ? "Exit to workspace" : "Administrator panel")}
+            </Link>
+          )}
+          {!mobileView && (
+            <button onClick={toggle} className="hidden w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground md:flex" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
+              {collapsed ? <ChevronsRight className="mx-auto h-4 w-4" /> : <><ChevronsLeft className="h-4 w-4" />Collapse</>}
+            </button>
+          )}
+        </div>
+      </nav>
+    );
+  };
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className={cn("app-shell", admin && "theme-admin")}>
       <a href="#main-content" className="skip-link">Skip to content</a>
-      <aside className={cn("fixed inset-y-0 left-0 z-30 hidden border-r bg-card transition-[width] duration-150 md:block", collapsed ? "w-[4.5rem]" : "w-[16.5rem]")}>{sidebar()}</aside>
+      <aside className={cn("sidebar-surface fixed inset-y-0 left-0 z-30 hidden border-r transition-[width] duration-150 md:block", collapsed ? "w-[4.5rem]" : "w-[16.5rem]")}>{sidebar()}</aside>
 
       {mobile && (
         <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true" aria-label="Navigation menu">
-          <div className="absolute inset-0 bg-black/70 animate-fade-in" onClick={() => setMobile(false)} />
-          <aside className="absolute inset-y-0 left-0 w-[min(18rem,88vw)] border-r bg-card shadow-lg animate-slide-in">{sidebar(true)}</aside>
+          <div className="absolute inset-0 bg-black/75 animate-fade-in" onClick={() => setMobile(false)} />
+          <aside id="app-navigation" className="sidebar-surface absolute inset-y-0 left-0 w-[min(18rem,88vw)] border-r shadow-lg animate-slide-in">{sidebar(true)}</aside>
         </div>
       )}
 
       <div className={cn("transition-[padding] duration-150", collapsed ? "md:pl-[4.5rem]" : "md:pl-[16.5rem]")}>
-        <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b bg-background px-4 md:px-6">
+        <header className={cn("sticky top-0 z-20 flex h-16 items-center gap-3 border-b bg-background/70 px-4 backdrop-blur-xl md:px-6", admin ? "border-danger/20" : "border-border/70")}>
           <Button ref={triggerRef} variant="ghost" size="icon" className="md:hidden" onClick={() => setMobile(true)} aria-label="Open navigation menu" aria-expanded={mobile} aria-controls="app-navigation">
             <Menu className="h-5 w-5" />
           </Button>
           <div className="md:hidden"><Logo href={admin ? "/admin" : "/dashboard"} compact /></div>
           <GlobalSearch />
           <div className="flex-1" />
+          {admin ? (
+            <span className="hidden items-center gap-1.5 rounded-full border border-danger/30 bg-danger/10 px-2.5 py-1 text-xs font-semibold text-danger sm:inline-flex">
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
+              Administrator
+            </span>
+          ) : can("assessment:write") ? (
+            <Button asChild size="sm" className="hidden sm:inline-flex">
+              <Link href="/dashboard#quick-scan"><ScanLine className="h-4 w-4" />Run a scan</Link>
+            </Button>
+          ) : null}
           <NotificationBell />
           <Dropdown.Root>
-            <Dropdown.Trigger className="flex items-center gap-2 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring" aria-label="Account menu">
-              <span className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-primary/15 text-xs font-semibold text-primary">
+            <Dropdown.Trigger className="flex items-center gap-2 rounded-xl p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring" aria-label="Account menu">
+              <span className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full border border-primary/25 bg-primary/15 text-xs font-semibold text-primary">
                 {me.user.has_avatar ? <img src="/api/profile/avatar" alt="" className="h-full w-full object-cover" /> : me.user.name.slice(0, 1).toUpperCase()}
               </span>
               <ChevronDown className="hidden h-4 w-4 sm:block" aria-hidden />

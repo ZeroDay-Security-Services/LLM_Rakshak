@@ -1,20 +1,34 @@
-"""Backend-enforced plans and quotas. The frontend never decides entitlements."""
-from fastapi import HTTPException
-from datetime import datetime, timezone
+"""Workspace plans and usage.
+
+Scanning is intentionally not metered per account. This is an open-source
+security tool: every authenticated workspace can run every assessment tier and
+export every report format. Safety comes from per-run request/token budgets,
+target-authorisation records and platform-wide capacity limits, not from a
+monthly scan quota.
+
+The plan table still controls organisation membership seats and supplies the
+labels used by the administrator plan tool, so paid deployments can change
+those without touching the scanner.
+"""
+from datetime import timezone
 from .db import db
 from .util import now
 
+# The scanner's hard per-run ceiling. Enforced by the API schema and the
+# runtime Meter; it is a safety budget, not an account entitlement.
+SCAN_REQUEST_CAP = 5000
+
 PLANS = {
-    "free": {"label": "Free", "price_month_usd": 0, "assessments_per_month": 5, "max_requests_per_assessment": 120,
-             "tiers": ["basic"], "report_formats": ["html", "json"], "members": 1, "concurrent_assessments": 1,
-             "ai_analysis": False, "custom_attacks": False, "analytics": "basic"},
-    "researcher": {"label": "Researcher", "price_month_usd": 29, "assessments_per_month": 60,
-                   "max_requests_per_assessment": 1000, "tiers": ["basic", "advanced"],
-                   "report_formats": ["html", "json", "csv", "pdf"], "members": 1, "concurrent_assessments": 3,
+    "free": {"label": "Free", "price_month_usd": 0, "assessments_per_month": None, "max_requests_per_assessment": SCAN_REQUEST_CAP,
+             "tiers": ["basic", "advanced"], "report_formats": ["html", "json", "csv", "pdf"], "members": 1,
+             "concurrent_assessments": None, "ai_analysis": True, "custom_attacks": True, "analytics": "extended"},
+    "researcher": {"label": "Researcher", "price_month_usd": 29, "assessments_per_month": None,
+                   "max_requests_per_assessment": SCAN_REQUEST_CAP, "tiers": ["basic", "advanced"],
+                   "report_formats": ["html", "json", "csv", "pdf"], "members": 3, "concurrent_assessments": None,
                    "ai_analysis": True, "custom_attacks": True, "analytics": "extended"},
-    "enterprise": {"label": "Enterprise", "price_month_usd": None, "assessments_per_month": 1000,
-                   "max_requests_per_assessment": 5000, "tiers": ["basic", "advanced"],
-                   "report_formats": ["html", "json", "csv", "pdf"], "members": 200, "concurrent_assessments": 10,
+    "enterprise": {"label": "Enterprise", "price_month_usd": None, "assessments_per_month": None,
+                   "max_requests_per_assessment": SCAN_REQUEST_CAP, "tiers": ["basic", "advanced"],
+                   "report_formats": ["html", "json", "csv", "pdf"], "members": 200, "concurrent_assessments": None,
                    "ai_analysis": True, "custom_attacks": True, "analytics": "extended"},
 }
 
@@ -40,11 +54,3 @@ async def usage_this_month(org_id) -> dict:
     running = await db().assessments.count_documents({"org_id": org_id, "status": {"$in": ["queued", "running", "pausing"]}})
     members = await db().organization_members.count_documents({"org_id": org_id})
     return {"assessments": n, "running": running, "members": members}
-
-
-async def require_can_start(org_id) -> tuple[str, dict]:
-    name, plan = await effective_plan(org_id)
-    u = await usage_this_month(org_id)
-    if u["running"] >= plan["concurrent_assessments"]:
-        raise HTTPException(429, f"Concurrent assessment limit reached for the {plan['label']} plan")
-    return name, plan

@@ -6,7 +6,6 @@ from ..audit import audit
 from ..core.ratelimit import client_ip, limit
 from ..db import db
 from ..deps import CurrentUser, require
-from ..entitlements import effective_plan
 from ..util import esc_re, now, oid, paginate, to_json
 
 router = APIRouter(prefix="/api/attacks", tags=["attacks"])
@@ -17,12 +16,12 @@ def _visible(cu: CurrentUser) -> dict:
     return {"$or": [{"builtin": True}, {"org_id": cu.org_id}]}
 
 
-def _lock(doc: dict, plan: dict) -> dict:
+def _lock(doc: dict) -> dict:
     d = to_json(doc, {"owner_id", "org_id"})
-    d["locked"] = doc.get("tier") not in plan["tiers"]
+    # Every authenticated workspace has the full attack library. The field is
+    # kept for API compatibility with older clients.
+    d["locked"] = False
     d["source"] = "builtin" if doc.get("builtin") else "custom"
-    if d["locked"]:  # advanced procedure content is a plan feature
-        d["turns"], d["detect"] = [], []
     return d
 
 
@@ -48,10 +47,9 @@ async def list_attacks(q: str | None = None, category: str | None = None, tier: 
             flt["$and"].append({k: v})
     if source in ("builtin", "custom"):
         flt["$and"].append({"builtin": source == "builtin"})
-    _, plan = await effective_plan(cu.org_id)
     res = await paginate(db().attack_modules, flt, sort=[("category", 1), ("attack_id", 1)], page=page, size=size, exclude={"owner_id", "org_id", "turns", "detect"})
     for it in res["items"]:
-        it["locked"] = it.get("tier") not in plan["tiers"]
+        it["locked"] = False
         it["source"] = "builtin" if it.get("builtin") else "custom"
     return res
 
@@ -61,12 +59,7 @@ async def export_attacks(ids: str | None = None, cu: CurrentUser = Depends(requi
     flt = {"$and": [_visible(cu)]}
     if ids:
         flt["$and"].append({"attack_id": {"$in": [i for i in ids.split(",")[:200]]}})
-    _, plan = await effective_plan(cu.org_id)
-    out = []
-    async for d in db().attack_modules.find(flt):
-        if d.get("tier") not in plan["tiers"]:
-            continue
-        out.append(AttackDef(**d).model_dump())
+    out = [AttackDef(**d).model_dump() async for d in db().attack_modules.find(flt)]
     return {"format": "zeroday-llm-rakshak-attacks/1", "exported_at": now().isoformat(), "attacks": out}
 
 
@@ -93,15 +86,8 @@ def _validate_custom(raw: dict) -> dict:
     return d.model_dump()
 
 
-async def _need_custom(cu):
-    _, plan = await effective_plan(cu.org_id)
-    if not plan["custom_attacks"]:
-        raise HTTPException(403, "Custom attacks require the Researcher or Enterprise plan")
-
-
 @router.post("", status_code=201, dependencies=[limit("custom-attack", 60, 3600)])
 async def create_custom(body: CustomAttackIn, request: Request, cu: CurrentUser = Depends(require("attack:write"))):
-    await _need_custom(cu)
     d = _validate_custom(body.definition)
     d.update(builtin=False, org_id=cu.org_id, owner_id=cu.id, created_at=now(), updated_at=now())
     await db().attack_modules.insert_one(d)
@@ -111,7 +97,6 @@ async def create_custom(body: CustomAttackIn, request: Request, cu: CurrentUser 
 
 @router.post("/import", dependencies=[limit("attack-import", 10, 3600)])
 async def import_attacks(body: dict, request: Request, cu: CurrentUser = Depends(require("attack:import"))):
-    await _need_custom(cu)
     items = body.get("attacks")
     if not isinstance(items, list) or not 0 < len(items) <= 50:
         raise HTTPException(422, "Provide 1-50 attack definitions in 'attacks'")
@@ -160,8 +145,7 @@ async def get_attack(attack_id: str, cu: CurrentUser = Depends(require("attack:r
     d = await db().attack_modules.find_one({"attack_id": attack_id, **_visible(cu)})
     if not d:
         raise HTTPException(404, "Attack not found")
-    _, plan = await effective_plan(cu.org_id)
-    return _lock(d, plan)
+    return _lock(d)
 
 
 @router.get("/{attack_id}/history")

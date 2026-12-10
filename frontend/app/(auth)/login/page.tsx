@@ -3,7 +3,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useRef, useState } from "react";
 import { CheckCircle2 } from "lucide-react";
-import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Field, Input } from "@/components/ui/primitives";
+import { Button, Field, Input } from "@/components/ui/primitives";
+import { AuthModeSwitch } from "@/components/auth-mode-switch";
 import { PasswordField } from "@/components/password-field";
 import { ErrorNote } from "@/components/shared";
 import { api, ApiError } from "@/lib/api";
@@ -26,6 +27,8 @@ function LoginForm() {
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) next.email = "Enter a valid email address.";
     if (!password) next.password = "Enter your password.";
     setFieldErrors(next);
+    const first = next.email ? "email" : next.password ? "password" : null;
+    if (first) document.getElementById(first)?.focus();
     return Object.keys(next).length === 0;
   }
 
@@ -53,57 +56,73 @@ function LoginForm() {
   }
 
   return (
-    <Card className="shadow-lg">
-      <CardHeader>
-        <CardTitle className="text-xl">Sign in</CardTitle>
-        <CardDescription>Welcome back to ZeroDay&apos;s LLM Rakshak.</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form ref={formRef} onSubmit={submit} className="space-y-4" noValidate>
-          {registered && (
-            <p role="status" className="flex items-start gap-2 rounded-lg border border-success/30 bg-success/10 px-3 py-2.5 text-sm text-success">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-              Account created — sign in to get started.
-            </p>
-          )}
-          {reset && (
-            <p role="status" className="flex items-start gap-2 rounded-lg border border-success/30 bg-success/10 px-3 py-2.5 text-sm text-success">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-              Password updated — sign in with your new password.
-            </p>
-          )}
-          <ErrorNote error={err} onRetry={err?.kind === "network" || err?.kind === "timeout" || err?.kind === "unavailable" ? () => formRef.current?.requestSubmit() : undefined} />
-          <Field label="Email" htmlFor="email" error={fieldErrors.email}>
-            <Input
-              id="email"
-              type="email"
-              autoComplete="username"
-              inputMode="email"
-              autoCapitalize="none"
-              spellCheck={false}
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              autoFocus
-              disabled={busy}
-            />
-          </Field>
-          <Field label="Password" htmlFor="password" error={fieldErrors.password}>
-            <PasswordField id="password" value={password} onChange={setPassword} autoComplete="current-password" invalid={!!fieldErrors.password} />
-          </Field>
-          <Button type="submit" className="w-full" size="lg" loading={busy} disabled={busy}>
-            Sign in
-          </Button>
-          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-            <Link href="/forgot-password" className="font-medium text-primary hover:underline">Forgot password?</Link>
-            <span className="text-muted-foreground">
-              New here?{" "}
-              <Link href="/register" className="font-medium text-primary hover:underline">Create an account</Link>
-            </span>
-          </div>
-        </form>
-      </CardContent>
-    </Card>
+    <div className="panel rounded-2xl p-5 sm:p-6">
+      <AuthModeSwitch mode="login" />
+
+      <div className="mt-4 space-y-1">
+        <h1 className="text-xl font-semibold tracking-tight">Sign in</h1>
+        <p className="text-sm leading-relaxed text-muted-foreground">Welcome back to ZeroDay&apos;s LLM Rakshak.</p>
+      </div>
+
+      <form ref={formRef} onSubmit={submit} className="mt-4 space-y-3.5" noValidate>
+        {registered && (
+          <p role="status" className="flex items-start gap-2 rounded-lg border border-success/30 bg-success/10 px-3 py-2.5 text-sm text-success">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+            Account created — sign in to get started.
+          </p>
+        )}
+        {reset && (
+          <p role="status" className="flex items-start gap-2 rounded-lg border border-success/30 bg-success/10 px-3 py-2.5 text-sm text-success">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+            Password updated — sign in with your new password.
+          </p>
+        )}
+        <ErrorNote
+          error={err}
+          onRetry={
+            err?.kind === "network" || err?.kind === "timeout" || err?.kind === "unavailable"
+              ? () => formRef.current?.requestSubmit()
+              : undefined
+          }
+        />
+        <Field label="Email" htmlFor="email" error={fieldErrors.email}>
+          <Input
+            id="email"
+            type="email"
+            autoComplete="username"
+            inputMode="email"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+            autoFocus
+            disabled={busy}
+          />
+        </Field>
+        <Field
+          label="Password"
+          htmlFor="password"
+          error={fieldErrors.password}
+          action={
+            <Link href="/forgot-password" className="text-xs font-medium text-primary hover:underline">
+              Forgot password?
+            </Link>
+          }
+        >
+          <PasswordField id="password" value={password} onChange={setPassword} autoComplete="current-password" invalid={!!fieldErrors.password} />
+        </Field>
+        <Button type="submit" className="h-11 w-full" loading={busy} disabled={busy}>
+          Sign in
+        </Button>
+        <p className="text-center text-sm text-muted-foreground">
+          New to Rakshak?{" "}
+          <Link href="/register" className="font-medium text-primary hover:underline">
+            Create an account
+          </Link>
+        </p>
+      </form>
+    </div>
   );
 }
 

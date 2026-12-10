@@ -9,7 +9,6 @@ from ..audit import audit
 from ..core.ratelimit import client_ip, limit
 from ..db import db
 from ..deps import CurrentUser, require, scope
-from ..entitlements import effective_plan
 from ..schemas import ReportIn
 from ..util import now, oid, paginate, to_json
 from .assessments import own
@@ -35,17 +34,10 @@ async def _require_finished(a: dict) -> None:
         raise HTTPException(409, "Reports are available once an assessment has finished or paused")
 
 
-async def _require_format(cu: CurrentUser, fmt: str) -> None:
-    _, plan = await effective_plan(cu.org_id)
-    if fmt not in plan["report_formats"]:
-        raise HTTPException(403, f"The {plan['label']} plan does not include {fmt.upper()} reports")
-
-
 @router.post("/assessments/{aid}/reports", status_code=201, dependencies=[limit("report", 30, 3600)])
 async def generate(aid: str, body: ReportIn, request: Request, cu: CurrentUser = Depends(require("report:write"))):
     a = await own(aid, cu)
     await _require_finished(a)
-    await _require_format(cu, body.format)
     rid = "RPT-" + secrets.token_hex(4).upper()
     data, version = await _report_payload(a, cu, rid)
     fn, ctype = R.RENDER[body.format]
@@ -75,7 +67,6 @@ async def preview(aid: str, format: Literal["html", "pdf", "json", "csv"] = "htm
     """Render a report from current records without storing it (used by the in-app preview)."""
     a = await own(aid, cu)
     await _require_finished(a)
-    await _require_format(cu, format)
     data, _ = await _report_payload(a, cu, "PREVIEW")
     fn, ctype = R.RENDER[format]
     content = fn(data)
