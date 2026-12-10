@@ -59,7 +59,7 @@ export default function Org() {
         <StatCard label="Members" value={`${usage.members}${seats ? ` / ${seats}` : ""}`} hint="Seats used in this workspace" icon={Users} />
         <StatCard label="Scans this month" value={usage.assessments} hint="No monthly quota on any workspace" icon={Activity} tone="text-cyan" />
         <StatCard label="Running now" value={usage.running} hint="Queued, running or pausing" icon={Gauge} tone={usage.running ? "text-warning" : undefined} />
-        <StatCard label="Workspace tier" value={plan.label} hint={`${plan.report_formats.length} report formats included`} icon={Building2} />
+        <StatCard label="Workspace tier" value={plan.label} hint={seats ? `${seats} member seat${seats === 1 ? "" : "s"}` : "Member seats set by the platform"} icon={Building2} />
       </div>
 
       <Card className="mt-4">

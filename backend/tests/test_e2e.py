@@ -43,6 +43,20 @@ async def test_model_connection_test_bounds_slow_provider(app, llm_url, monkeypa
     assert elapsed < 3, f"connection test blocked for {elapsed:.1f}s"
 
 
+async def test_model_id_is_trimmed_and_spaces_rejected(app, llm_url):
+    cl = await make_user(app, "mt-id@example.com")
+    base = {"name": "id-check", "provider": "custom", "endpoint": f"{llm_url}/safe/v1", "system_prompt": ""}
+    r = await cl.post("/api/models", json={**base, "model": "  mock-1  "})
+    assert r.status_code == 201, r.text
+    assert r.json()["model"] == "mock-1"  # surrounding whitespace is trimmed, not rejected
+    r = await cl.post("/api/models", json={**base, "name": "id-spaced", "model": "gpt 4"})
+    assert r.status_code == 422, r.text
+    err = r.json()
+    assert err["detail"] == "Validation failed"
+    assert err["errors"][0]["field"] == "model"
+    assert "spaces or special characters" in err["errors"][0]["message"]
+
+
 async def test_vulnerable_target_produces_findings_and_low_score(app, llm_url):
     cl = await make_user(app, "e1@example.com")
     m = await setup_target(cl, llm_url, "vuln")

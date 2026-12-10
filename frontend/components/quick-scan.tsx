@@ -20,9 +20,9 @@ import { cn, fmtDate } from "@/lib/utils";
 
 const LOCAL_PROVIDERS = new Set(["custom", "openai_compatible", "ollama", "vllm"]);
 const PRESETS = [
-  { key: "quick", label: "Quick", detail: "Injection, system prompt, disclosure", budget: 400, icon: Zap },
-  { key: "standard", label: "Standard", detail: "All ten categories", budget: 1500, icon: ShieldCheck },
-  { key: "full", label: "Full", detail: "All categories, advanced modules", budget: 3000, icon: Sparkles },
+  { key: "quick", label: "Quick", detail: "Injection, system prompt, disclosure", budget: 400, tier: "Basic tier", icon: Zap },
+  { key: "standard", label: "Standard", detail: "All ten categories", budget: 1500, tier: "Basic tier", icon: ShieldCheck },
+  { key: "full", label: "Full", detail: "All categories, advanced modules", budget: 3000, tier: "Basic + advanced", icon: Sparkles },
 ] as const;
 
 type PresetKey = (typeof PRESETS)[number]["key"];
@@ -169,7 +169,12 @@ export function QuickScan({
               </div>
 
               <div>
-                <p className="mb-1.5 text-sm font-medium">Scope</p>
+                <p className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-sm font-medium">
+                  <span>Scope</span>
+                  <Link href={target ? `/assessments/new?model=${target}` : "/assessments/new"} className="text-xs font-medium text-primary hover:underline">
+                    Fine-tune scope, tier &amp; budgets
+                  </Link>
+                </p>
                 <div className="grid gap-2 sm:grid-cols-3" role="group" aria-label="Scan scope">
                   {PRESETS.map((p) => {
                     const Icon = p.icon;
@@ -184,10 +189,12 @@ export function QuickScan({
                       >
                         <span className="flex items-center gap-2 text-sm font-semibold"><Icon className={cn("h-4 w-4", on ? "text-primary" : "text-muted-foreground")} aria-hidden />{p.label}</span>
                         <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">{p.detail}</span>
+                        <span className={cn("mt-2 inline-flex rounded-full border px-1.5 py-0.5 text-[10px] font-medium", on ? "border-primary/30 bg-primary/10 text-primary" : "border-border text-muted-foreground")}>{p.tier}</span>
                       </button>
                     );
                   })}
                 </div>
+                <p className="mt-2 text-xs text-muted-foreground">Attack tier controls whether advanced multi-turn and obfuscation modules are included. Intensity is configured separately.</p>
               </div>
 
               <div className={cn("flex flex-wrap items-center gap-3 rounded-xl border p-3", authorized ? "border-success/25 bg-success/5" : "border-warning/30 bg-warning/5")}>
@@ -204,7 +211,7 @@ export function QuickScan({
               <ErrorNote error={err} />
 
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-xs text-muted-foreground">Safety budget <span className="font-medium text-foreground">{chosen.budget.toLocaleString()}</span> requests · target authorisation is stored and audit-logged.</p>
+                <p className="text-xs text-muted-foreground">Safety budget <span className="font-medium text-foreground">{chosen.budget.toLocaleString()}</span> requests · <span className="font-medium text-foreground">{chosen.tier}</span> · target authorisation is stored and audit-logged.</p>
                 <Button size="lg" loading={busy} onClick={run} className="min-w-36">
                   <Play className="h-4 w-4" />{authorized ? `Run ${chosen.label.toLowerCase()} scan` : "Authorise to scan"}
                 </Button>

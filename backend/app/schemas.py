@@ -85,11 +85,19 @@ class ModelParams(BaseModel):
 class ModelIn(BaseModel):
     name: str = Name
     provider: Provider
-    model: str = Field(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9._:/\-]+$")
+    model: str = Field(min_length=1, max_length=200)
     endpoint: str | None = Field(default=None, max_length=2048)
     system_prompt: str = Field(default="", max_length=8000)
     params: ModelParams = ModelParams()
     credential_provider: Provider | None = None
+
+    @field_validator("model")
+    @classmethod
+    def _model_id(cls, v: str) -> str:
+        v = v.strip()
+        if not re.fullmatch(r"[A-Za-z0-9._:/\-]+", v):
+            raise ValueError("Model ID cannot contain spaces or special characters (allowed: letters, digits, . _ : / -)")
+        return v
 
 
 class Authorization(BaseModel):

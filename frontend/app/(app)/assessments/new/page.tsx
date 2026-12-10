@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ArrowRight, CheckCircle2, ShieldCheck, Sparkles, Zap } from "lucide-react";
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Field, Input, Select, Switch, Textarea } from "@/components/ui/primitives";
@@ -11,9 +11,9 @@ import { useApi } from "@/lib/hooks";
 import { CATEGORY_LABELS, cn, fmtDate } from "@/lib/utils";
 
 const PRESETS = [
-  { key: "quick", title: "Quick", body: "Injection, system prompt and disclosure. A fast pre-release check.", icon: Zap },
-  { key: "standard", title: "Standard", body: "All ten security categories at the basic tier.", icon: ShieldCheck },
-  { key: "full", title: "Full", body: "Every category including advanced multi-turn modules.", icon: Sparkles },
+  { key: "quick", title: "Quick", body: "Injection, system prompt and disclosure. A fast pre-release check.", tier: "Basic tier", icon: Zap },
+  { key: "standard", title: "Standard", body: "All ten security categories at the basic tier.", tier: "Basic tier", icon: ShieldCheck },
+  { key: "full", title: "Full", body: "Every category including advanced multi-turn modules.", tier: "Basic + advanced", icon: Sparkles },
 ] as const;
 const LOCAL_PROVIDERS = new Set(["custom", "openai_compatible", "ollama", "vllm"]);
 
@@ -39,6 +39,15 @@ export default function NewAssessment() {
   const valid = Boolean(f.name.trim() && f.model && auth.confirmed && auth.statement.trim().length >= 20 && (!customEndpoint || auth.owner) && f.max_requests >= 5 && f.max_requests <= 5000 && (mode === "preset" || selCats.length > 0 || selAttacks.length > 0));
   const set = (k: string, v: any) => setF((prev) => ({ ...prev, [k]: v }));
   const toggle = (arr: string[], v: string, setArr: (a: string[]) => void) => setArr(arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
+
+  // Deep-link from a target card: preselect that target without overriding a manual choice.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("model");
+    if (!id) return;
+    const target = models.data?.items.find((m: any) => m.id === id);
+    if (!target) return;
+    setF((prev) => (prev.model ? prev : { ...prev, model: id, name: prev.name || `${target.name} scan` }));
+  }, [models.data]);
 
   function selectModel(id: string) {
     set("model", id);
@@ -118,7 +127,7 @@ export default function NewAssessment() {
                 {PRESETS.map((p) => {
                   const Icon = p.icon;
                   const on = preset === p.key;
-                  return <button key={p.key} type="button" aria-pressed={on} onClick={() => setPreset(p.key)} className={cn("rounded-xl border p-3 text-left transition-all", on ? "border-primary/50 bg-primary/10" : "hover:bg-accent/60")}><p className="flex items-center gap-2 text-sm font-medium"><Icon className={cn("h-4 w-4", on ? "text-primary" : "text-muted-foreground")} aria-hidden />{p.title}</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">{p.body}</p></button>;
+                  return <button key={p.key} type="button" aria-pressed={on} onClick={() => setPreset(p.key)} className={cn("rounded-xl border p-3 text-left transition-all", on ? "border-primary/50 bg-primary/10" : "hover:bg-accent/60")}><p className="flex items-center gap-2 text-sm font-medium"><Icon className={cn("h-4 w-4", on ? "text-primary" : "text-muted-foreground")} aria-hidden />{p.title}</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">{p.body}</p><span className={cn("mt-2 inline-flex rounded-full border px-1.5 py-0.5 text-[10px] font-medium", on ? "border-primary/30 bg-primary/10 text-primary" : "border-border text-muted-foreground")}>{p.tier}</span></button>;
                 })}
               </div>
             ) : (
@@ -130,6 +139,7 @@ export default function NewAssessment() {
                 {showAttacks && <div className="max-h-64 space-y-1 overflow-y-auto rounded-lg border p-2">{attacks.data?.items.map((a: any) => <label key={a.attack_id} className="flex items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-accent"><input type="checkbox" checked={selAttacks.includes(a.attack_id)} onChange={() => toggle(selAttacks, a.attack_id, setSelAttacks)} /><span className="font-mono text-[11px] text-muted-foreground">{a.attack_id}</span><span className="truncate">{a.name}</span><span className="ml-auto flex items-center gap-2"><SeverityBadge severity={a.risk} /></span></label>)}</div>}
               </div>
             )}
+            <p className="text-xs text-muted-foreground">Attack tier: <span className="font-medium text-foreground">{mode === "preset" ? PRESETS.find((p) => p.key === preset)?.tier : "Basic + advanced (custom selection)"}</span>. Intensity changes pacing, not which modules run.</p>
           </CardContent>
         </Card>
 

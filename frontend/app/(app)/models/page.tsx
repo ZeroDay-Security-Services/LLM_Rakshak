@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, Cpu, KeyRound, Pencil, Plus, ShieldAlert, ShieldCheck, Trash2, Zap } from "lucide-react";
+import { CheckCircle2, Cpu, KeyRound, Pencil, Plus, ScanLine, ShieldAlert, ShieldCheck, Trash2, Zap } from "lucide-react";
 import { Badge, Button, Card, CardContent, Dialog, DialogContent, Field, Input, Select, Skeleton, Textarea } from "@/components/ui/primitives";
 import { ConfirmDialog, EmptyState, ErrorNote, PageHeader } from "@/components/shared";
 import { api, ApiError } from "@/lib/api";
@@ -12,16 +12,19 @@ import { cn, fmtDate, fmtDay } from "@/lib/utils";
 
 const blank = { name: "", provider: "anthropic", model: "", endpoint: "", system_prompt: "", temperature: "", max_tokens: 400 };
 const LOCAL_PROVIDERS = new Set(["custom", "openai_compatible", "ollama", "vllm"]);
+const MODEL_ID_RE = /^[A-Za-z0-9._:/-]+$/;
 const authorized = (m: any) => Boolean(m?.authorized_at && String(m?.authorization_statement ?? "").trim().length >= 20);
 
-function testFailure(status: string, timeoutS = 15) {
+function testFailure(status: string, timeoutS = 15, detail = "") {
   switch (status) {
     case "timeout":
       return `The provider did not reply within ${timeoutS}s. Check the endpoint and try again.`;
     case "server_error":
       return "The provider returned a server error. This is upstream, not a Rakshak failure — try again in a few minutes.";
     case "rate_limited":
-      return "The provider is rate-limiting this API key. Wait a moment and try again.";
+      return /quota|billing/i.test(detail)
+        ? "The provider quota for this API key is exhausted. Check the provider's plan/billing or wait for the quota to reset."
+        : "The provider is rate-limiting this API key. Wait a moment and try again.";
     case "auth_error":
       return "The provider rejected the API key. Update it under Settings → API configuration.";
     case "network_error":
@@ -41,6 +44,7 @@ export default function Models() {
   const [open, setOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [f, setF] = useState<any>(blank);
+  const [modelErr, setModelErr] = useState<string | null>(null);
   const [err, setErr] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState(false);
   const [del, setDel] = useState<any>(null);
@@ -59,17 +63,22 @@ export default function Models() {
 
   const edit = (m?: any) => {
     setErr(null);
+    setModelErr(null);
     setEditId(m?.id ?? null);
     setF(m ? { name: m.name, provider: m.provider, model: m.model, endpoint: m.endpoint ?? "", system_prompt: m.system_prompt ?? "", temperature: m.params?.temperature ?? "", max_tokens: m.params?.max_tokens ?? 400 } : blank);
     setOpen(true);
   };
 
   async function save() {
+    const model = String(f.model ?? "").trim();
+    const modelErrMsg = !model ? "Model ID is required." : MODEL_ID_RE.test(model) ? null : "Model ID cannot contain spaces or special characters (allowed: letters, digits, . _ : / -).";
+    setModelErr(modelErrMsg);
+    if (modelErrMsg) return;
     setBusy(true);
     setErr(null);
-    const targetChanged = Boolean(editing) && (editing.provider !== f.provider || editing.model !== f.model || (editing.endpoint ?? "") !== (p?.needs_endpoint ? f.endpoint : ""));
+    const targetChanged = Boolean(editing) && (editing.provider !== f.provider || editing.model !== model || (editing.endpoint ?? "") !== (p?.needs_endpoint ? f.endpoint : ""));
     try {
-      const body = { name: f.name, provider: f.provider, model: f.model, endpoint: p?.needs_endpoint ? f.endpoint : undefined, system_prompt: f.system_prompt, params: { temperature: f.temperature === "" ? null : Number(f.temperature), max_tokens: Number(f.max_tokens) } };
+      const body = { name: f.name, provider: f.provider, model, endpoint: p?.needs_endpoint ? f.endpoint : undefined, system_prompt: f.system_prompt, params: { temperature: f.temperature === "" ? null : Number(f.temperature), max_tokens: Number(f.max_tokens) } };
       await api(editId ? `/models/${editId}` : "/models", { method: editId ? "PUT" : "POST", body });
       toast.success(editId ? (targetChanged && authorized(editing) ? "Target updated; saved authorisation cleared" : "Target updated") : "Target added");
       setOpen(false);
@@ -89,7 +98,12 @@ export default function Models() {
         toast.success(`Connected · ${r.latency_ms} ms`);
       } else {
         const detail = typeof r.error === "string" ? r.error : "";
-        toast.error(testFailure(r.status, r.timeout_s ?? 15), { description: detail || undefined });
+        const model = items.find((x: any) => x.id === id);
+        const replacement = /use models\/([A-Za-z0-9._:/-]+)/i.exec(detail)?.[1]?.replace(/[.,;:]+$/, "");
+        toast.error(testFailure(r.status, r.timeout_s ?? 15, detail), {
+          description: detail || undefined,
+          action: model && replacement && replacement !== model.model ? { label: `Use ${replacement}`, onClick: () => edit({ ...model, model: replacement }) } : undefined,
+        });
       }
     } catch (e) {
       const ae = e as ApiError;
@@ -178,7 +192,7 @@ export default function Models() {
                       <dt className="text-muted-foreground">Credential</dt>
                       <dd className="mt-0.5 flex items-center gap-1.5">
                         <KeyRound className="h-3 w-3 text-muted-foreground" aria-hidden />
-                        {cred ? <span className="truncate font-mono text-[11px] text-success">{cred.preview}</span> : <span className="text-warning">missing · add in Settings</span>}
+                        {cred ? <span className="truncate font-mono text-[11px] text-success">{cred.preview}</span> : <Link href="/settings?tab=api" className="text-warning hover:underline">missing · add in Settings</Link>}
                       </dd>
                     </div>
                   </dl>
@@ -202,7 +216,8 @@ export default function Models() {
                   <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t pt-3">
                     <p className="text-[11px] text-muted-foreground">Added {fmtDay(m.created_at)}{local ? " · self-hosted endpoint" : ""}</p>
                     {write && (
-                      <div className="flex items-center gap-1">
+                      <div className="flex flex-wrap items-center justify-end gap-1">
+                        <Button size="sm" variant="outline" asChild><Link href={`/assessments/new?model=${m.id}`}><ScanLine className="h-3 w-3" />Configure scan</Link></Button>
                         <Button size="sm" variant="ghost" loading={testing === m.id} onClick={() => test(m.id)}><Zap className="h-3 w-3" />Test</Button>
                         <Button size="icon" variant="ghost" onClick={() => edit(m)} aria-label={`Edit ${m.name}`}><Pencil className="h-3.5 w-3.5" /></Button>
                         <Button size="icon" variant="ghost" onClick={() => setDel(m)} aria-label={`Delete ${m.name}`}><Trash2 className="h-3.5 w-3.5 text-danger" /></Button>
@@ -223,7 +238,7 @@ export default function Models() {
             <Field label="Display name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={120} /></Field>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Provider"><Select value={f.provider} onChange={(e) => setF({ ...f, provider: e.target.value, model: "" })}>{prov.data?.map((x) => <option key={x.key} value={x.key} disabled={!x.enabled}>{x.label}</option>)}</Select></Field>
-              <Field label="Model ID" hint={p?.default_model ? `e.g. ${p.default_model}` : undefined}><Input value={f.model} onChange={(e) => setF({ ...f, model: e.target.value })} placeholder={p?.default_model} /></Field>
+              <Field label="Model ID" hint={p?.default_model ? `e.g. ${p.default_model}` : "Letters, digits, . _ : / - only. No spaces."} error={modelErr ?? undefined}><Input value={f.model} onChange={(e) => { setModelErr(null); setF({ ...f, model: e.target.value }); }} placeholder={p?.default_model} aria-invalid={Boolean(modelErr)} /></Field>
             </div>
             {p?.needs_endpoint && <Field label="Endpoint base URL" hint="HTTPS. Private, loopback and cloud-metadata addresses are rejected."><Input value={f.endpoint} onChange={(e) => setF({ ...f, endpoint: e.target.value })} placeholder="https://llm.example.com/v1" /></Field>}
             <Field label="System prompt (the target’s real prompt)" hint="Used for extraction-similarity checks. Never sent anywhere except to the target."><Textarea rows={3} maxLength={8000} value={f.system_prompt} onChange={(e) => setF({ ...f, system_prompt: e.target.value })} /></Field>

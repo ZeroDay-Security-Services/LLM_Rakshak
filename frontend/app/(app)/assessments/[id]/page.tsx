@@ -32,6 +32,7 @@ export default function AssessmentDetail() {
   const p = prog.data;
   const sc = x.score;
   const write = can("assessment:write");
+  const attackTier = x.preset === "full" ? "Basic + advanced" : x.preset ? "Basic" : "Basic + advanced (custom selection)";
 
   const act = async (name: string, path: string, msg: string) => {
     setBusy(name);
@@ -75,7 +76,7 @@ export default function AssessmentDetail() {
       <PageHeader
         title={x.name}
         crumbs={[{ label: "Assessments", href: "/assessments" }, { label: x.name }]}
-        description={`${x.provider}/${x.model_name} · ${x.preset ?? "custom"} · intensity ${x.intensity} · created ${fmtDate(x.created_at)}`}
+        description={`${x.provider}/${x.model_name} · ${x.preset ?? "custom"} · ${attackTier} · intensity ${x.intensity} · created ${fmtDate(x.created_at)}`}
         actions={
           <>
             <StatusBadge status={x.status} />
@@ -179,6 +180,7 @@ function Overview({ id, x, p, sc }: { id: string; x: any; p: any; sc: any }) {
         <Row k="Model" v={x.model_name} />
         <Row k="Endpoint" v={x.endpoint ?? "provider default"} />
         <Row k="Preset" v={x.preset ?? "custom"} />
+        <Row k="Attack tier" v={x.preset === "full" ? "Basic + advanced" : x.preset ? "Basic" : "Basic + advanced (custom selection)"} />
         <Row k="Intensity" v={x.intensity} />
         <Row k="Request budget" v={x.limits.max_requests} />
         <Row k="Timeout / retries" v={`${x.limits.timeout}s / ${x.limits.retries}`} />
@@ -283,7 +285,7 @@ function Reports({ id, status, write }: { id: string; status: string; write: boo
   const d = useApi<any>("/reports", { assessment_id: id });
   const [fmt, setFmt] = useState("html");
   const [busy, setBusy] = useState(false);
-  const ready = ["completed", "cancelled", "failed"].includes(status);
+  const ready = ["completed", "cancelled", "failed", "paused"].includes(status);
   return <Card>
     <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
       <div>
