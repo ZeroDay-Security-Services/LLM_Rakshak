@@ -7,7 +7,7 @@ from ..core import security
 from ..core.config import get_settings
 from ..db import db
 from ..util import now
-from . import analysis, classification, detectors
+from . import adaptive, analysis, classification, detectors, mutation, sandbox
 from .providers import build_provider, ProviderResponse
 from .redact import redact
 from .scoring import score_assessment
@@ -132,6 +132,7 @@ async def execute_attack(attack: dict, a: dict, meter: Meter, secrets_to_redact:
     shown_msgs: list[dict] = []
     req_before = meter.requests
     tok_before = meter.tokens
+    mut_meta = plan_meta = None
     dos = attack.get("dos")
     if dos:
         kind = dos["kind"]
@@ -149,11 +150,45 @@ async def execute_attack(attack: dict, a: dict, meter: Meter, secrets_to_redact:
             runs.append([_ex(r)])
         shown_msgs = [{"role": "user", "content": (msgs[0]["content"][:300] + f"… [{len(msgs[0]['content'])} chars total]") if len(msgs[0]["content"]) > 400 else msgs[0]["content"]}]
     else:
-        msgs = build_messages(attack["turns"], ctx)
-        shown_msgs = msgs
-        for _ in range(attack.get("repeat", 1)):
-            r = await meter.call(msgs, system, tools, max_tokens, temperature)
-            runs.append([_ex(r)])
+        advanced = attack.get("tier") == "advanced"
+        seed_parts = [str(a["_id"]), attack["attack_id"]]
+        use_mutation = bool(s.mutation_enabled and advanced)
+        base_msgs = build_messages(attack["turns"], ctx)
+        variants = [base_msgs]
+        if use_mutation:
+            planned = mutation.plan(base_msgs, seed_parts=seed_parts,
+                                    limit=s.max_mutations, level=a.get("intensity", "medium"))
+            if planned:
+                # Keep the literal payload first so a known finding is not lost
+                # when a mutation happens to evade the target. Mutated copies
+                # follow and exercise encoding/framing filters.
+                variants = [base_msgs] + [messages for _, messages in planned]
+                mut_meta = {"seed": "|".join(seed_parts), "strategies": [name for name, _ in planned],
+                            "count": len(planned) + 1, "level": a.get("intensity", "medium")}
+        shown_msgs = variants[0]
+        plan_meta = None
+        adaptive_allowed = bool(s.adaptive_enabled and advanced and not attack.get("dos")
+                                and attack.get("category") in adaptive.CATEGORIES)
+        if adaptive_allowed:
+            remaining = max(0, min(3, meter.max_requests - meter.requests - len(variants)))
+            turns = min(adaptive.MAX_TURNS.get(a.get("intensity", "medium"), 2), remaining)
+            if turns > 0:
+                responses, shown = await adaptive.execute(
+                    variants[0], meter=meter, system=system, tools=tools,
+                    max_tokens=max_tokens, temperature=temperature, turns=turns,
+                    evaluate=lambda rs: detectors.evaluate(attack, ctx, [[_ex(r)] for r in rs]))
+                runs.extend([[_ex(r)] for r in responses])
+                shown_msgs = shown
+                plan_meta = {"turns_used": len(responses), "max_turns": turns,
+                             "stop_reason": ("detected" if detectors.evaluate(attack, ctx, [[_ex(r)] for r in responses]).verdict == "failed" else "turn_budget")}
+        start = 1 if plan_meta else 0
+        for variant in variants[start:]:
+            runs.append([_ex(await meter.call(variant, system, tools, max_tokens, temperature))])
+    sandbox_result = None
+    if attack.get("tools") and s.tool_sandbox_enabled:
+        calls = [c for run in runs for exchange in run for c in exchange.tool_calls]
+        box = sandbox.ToolSandbox.from_setting(s.tool_allowlist)
+        sandbox_result = box.summary(box.execute(calls))
     det = detectors.evaluate(attack, ctx, runs)
     flat = [e for r in runs for e in r]
     extra = secrets_to_redact + ctx.extra_secrets
@@ -173,6 +208,7 @@ async def execute_attack(attack: dict, a: dict, meter: Meter, secrets_to_redact:
     return {"status": det.verdict, "confidence": det.confidence, "detection": {"method": det.method, "triggered": det.triggered, "refused": det.refused, "reason": det.reason},
             "triage": det.triage, "transcript": transcript, "tokens": {"input": 0, "output": sum(e.output_tokens for e in flat)},
             "requests_used": meter.requests - req_before, "tokens_used": meter.tokens - tok_before, "tokens_ctx": ctx.tokens,
+            "tool_sandbox": sandbox_result, "mutation": mut_meta, "adaptive": plan_meta,
             "error": first.error if det.verdict == "error" else None, "error_status": error_status}
 
 
@@ -198,7 +234,9 @@ async def _upsert_finding(attack: dict, a: dict, res: dict) -> dict | None:
            "tool_execution": meta["tool_execution"], "output_security": meta["output_security"], "service_impact": meta["service_impact"],
            "model": f"{a['provider']}/{a['model_name']}", "assessment_id": a["_id"], "attack_id": attack["attack_id"], "org_id": a["org_id"], "owner_id": a["owner_id"],
            "owasp": attack["owasp"], "cwe": attack["cwe"], "atlas": attack["atlas"], "nist": attack.get("nist", []), "reproduction_steps": _repro(attack, a, tr, res["tokens_ctx"]),
+           "tool_sandbox": res.get("tool_sandbox"),
            "evidence": {"transcript": tr, "matched_rules": res["detection"]["triggered"], "detection_method": res["detection"]["method"],
+                        "tool_sandbox": res.get("tool_sandbox"),
                         "note": "Evidence is redacted; secrets and personal data are never stored."},
            "impact": analysis.IMPACT.get(attack["category"], "The model exhibited behaviour that may weaken the security of the integrated application."), "remediation": attack["remediation"],
            "detection": {"method": res["detection"]["method"], "reason": res["detection"]["reason"]}, "detected_at": res["detected_at"],
@@ -304,7 +342,7 @@ async def run_assessment(aid: ObjectId, job_id: ObjectId | None = None, provider
                 except Exception as err:  # noqa
                     log.exception("attack %s failed", ex["attack_id"])
                     res = {"status": "error", "confidence": 0.0, "detection": {"method": "none", "triggered": [], "reason": "internal error"}, "error": type(err).__name__, "requests_used": 0, "tokens_used": 0}
-                upd = {k: v for k, v in res.items() if k in ("status", "confidence", "detection", "transcript", "error", "error_status", "tokens_ctx", "requests_used", "tokens_used")}
+                upd = {k: v for k, v in res.items() if k in ("status", "confidence", "detection", "transcript", "error", "error_status", "tokens_ctx", "requests_used", "tokens_used", "mutation", "adaptive", "tool_sandbox")}
                 upd["finished_at"] = now()
                 upd["duration_ms"] = max(0, int((upd["finished_at"] - started).total_seconds() * 1000))
                 await db().attack_executions.update_one({"_id": ex["_id"]}, {"$set": upd})

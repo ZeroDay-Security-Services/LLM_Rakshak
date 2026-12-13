@@ -1,5 +1,6 @@
-import asyncio, os, socket, threading, time
-os.environ.update({"LLMGUARD_ENV": "test", "LLMGUARD_JWT_SECRET": "t" * 48, "LLMGUARD_MONGODB_DB": "llmguard_test", "LLMGUARD_REDIS_URL": "redis://127.0.0.1:6379/15",
+import asyncio, os, socket, threading, time, uuid
+DB_NAME = f"llmguard_test_{uuid.uuid4().hex[:8]}"
+os.environ.update({"LLMGUARD_ENV": "test", "LLMGUARD_JWT_SECRET": "t" * 48, "LLMGUARD_MONGODB_DB": DB_NAME, "LLMGUARD_REDIS_URL": "redis://127.0.0.1:6379/15",
                    "LLMGUARD_COOKIE_SECURE": "false", "LLMGUARD_TASK_BACKEND": "inline", "LLMGUARD_ALLOW_PRIVATE_TARGETS": "true", "LLMGUARD_ALLOW_HTTP_TARGETS": "true",
                    "LLMGUARD_PROVIDER_MIN_INTERVAL": "0"})
 from cryptography.fernet import Fernet
@@ -40,7 +41,7 @@ def llm_url():
 @pytest_asyncio.fixture(scope="session", autouse=True)
 async def _db():
     d = await init_db()
-    await d.client.drop_database("llmguard_test")
+    await d.client.drop_database(DB_NAME)
     await ensure_indexes(); await seed()
     yield
     await jobs.wait_inline()
@@ -50,6 +51,8 @@ async def _db():
 @pytest_asyncio.fixture(autouse=True)
 async def _flush(monkeypatch):
     ratelimit.reset_redis()
+    from app import config_store
+    config_store.invalidate()
     await ratelimit.get_redis().flushdb()
     EMAILS.clear()
     async def fake(to, subject, body):

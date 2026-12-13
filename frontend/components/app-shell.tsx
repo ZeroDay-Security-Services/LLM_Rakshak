@@ -144,7 +144,7 @@ function GlobalSearch() {
 }
 const Group = ({ title, children }: { title: string; children: React.ReactNode }) => (
   <div>
-    <p className="px-2 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{title}</p>
+    <p className="px-2 pb-1 pt-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{title}</p>
     {children}
   </div>
 );
@@ -228,7 +228,7 @@ function NotificationBell() {
     <Dropdown.Root open={open} onOpenChange={setOpen}>
       <Dropdown.Trigger className="relative rounded-xl p-2.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Notifications${n ? `, ${n} unread` : ""}`}>
         <Bell className="h-5 w-5" />
-        {n > 0 && <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-medium text-white">{n > 9 ? "9+" : n}</span>}
+        {n > 0 && <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-xs font-medium text-white">{n > 9 ? "9+" : n}</span>}
       </Dropdown.Trigger>
       <Dropdown.Portal>
         <Dropdown.Content align="end" sideOffset={8} className="z-50 w-[22rem] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border bg-card p-0 shadow-lg">
@@ -269,7 +269,7 @@ function NotificationBell() {
                     <span className="min-w-0 flex-1">
                       <span className={cn("block truncate text-sm", !item.read && "font-semibold")}>{item.title}</span>
                       <span className="mt-0.5 line-clamp-2 block text-xs leading-relaxed text-muted-foreground">{item.body}</span>
-                      <span className="mt-1 block text-[11px] text-muted-foreground">{timeAgo(item.created_at)}</span>
+                      <span className="mt-1 block text-xs text-muted-foreground">{timeAgo(item.created_at)}</span>
                     </span>
                     {!item.read && <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" aria-label="Unread" />}
                   </Dropdown.Item>
@@ -387,7 +387,7 @@ export function AppShell({ children, admin = false }: { children: React.ReactNod
                 </span>
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold">{me.organization.name}</p>
-                  <p className="truncate text-[11px] text-muted-foreground">{admin ? "Administration" : "Security workspace"}</p>
+                  <p className="truncate text-xs text-muted-foreground">{admin ? "Administration" : "Security workspace"}</p>
                 </div>
               </div>
             </div>
@@ -397,7 +397,7 @@ export function AppShell({ children, admin = false }: { children: React.ReactNod
         <div className="flex-1 overflow-y-auto px-3 py-2">
           {groups.map((group, gi) => (
             <div key={group.label} className={cn(gi > 0 && "mt-4")}>
-              {!narrow && <p className={cn("px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.12em]", admin ? "text-danger/75" : "text-muted-foreground/75")}>{group.label}</p>}
+              {!narrow && <p className={cn("px-3 pb-1.5 text-xs font-semibold uppercase tracking-[0.12em]", admin ? "text-danger/75" : "text-muted-foreground/75")}>{group.label}</p>}
               <ul className="space-y-1">
                 {group.items.map((n) => {
                   const isActive = active(n.href);
@@ -495,7 +495,7 @@ export function AppShell({ children, admin = false }: { children: React.ReactNod
                 <div className="px-2.5 py-2">
                   <p className="truncate text-sm font-semibold">{me.user.name}</p>
                   <p className="truncate text-xs text-muted-foreground">{me.user.email}</p>
-                  <p className="mt-1 text-[11px] uppercase tracking-wide text-muted-foreground">{me.user.role.replace("_", " ")} · {me.organization.name}</p>
+                  <p className="mt-1 text-xs uppercase tracking-wide text-muted-foreground">{me.user.role.replace("_", " ")} · {me.organization.name}</p>
                 </div>
                 <Dropdown.Separator className="my-1 h-px bg-border" />
                 <Dropdown.Item onSelect={() => router.push("/settings")} className="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-sm outline-none data-[highlighted]:bg-accent">

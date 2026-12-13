@@ -234,6 +234,8 @@ async def put_settings(body: ConfigPatch, request: Request, cu: CurrentUser = De
             raise HTTPException(422, f"Unknown feature flags: {sorted(unknown)}")
     if upd:
         await db().platform_settings.update_one({"_id": "config"}, {"$set": upd}, upsert=True)
+        from ..config_store import invalidate as invalidate_config
+        invalidate_config()
         await audit("admin.config_changed", actor_id=cu.id, actor_email=cu.user["email"], ip=client_ip(request), meta=upd)
     return await get_config()
 

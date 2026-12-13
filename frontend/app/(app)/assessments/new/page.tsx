@@ -112,7 +112,7 @@ export default function NewAssessment() {
                 {PRESETS.map((p) => {
                   const Icon = p.icon;
                   const on = preset === p.key;
-                  return <button key={p.key} type="button" aria-pressed={on} onClick={() => setPreset(p.key)} className={cn("rounded-xl border p-3 text-left transition-all", on ? "border-primary/50 bg-primary/10" : "hover:bg-accent/60")}><p className="flex items-center gap-2 text-sm font-medium"><Icon className={cn("h-4 w-4", on ? "text-primary" : "text-muted-foreground")} aria-hidden />{p.title}</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">{p.body}</p><span className={cn("mt-2 inline-flex rounded-full border px-1.5 py-0.5 text-[10px] font-medium", on ? "border-primary/30 bg-primary/10 text-primary" : "border-border text-muted-foreground")}>{p.coverage}</span></button>;
+                  return <button key={p.key} type="button" aria-pressed={on} onClick={() => setPreset(p.key)} className={cn("rounded-xl border p-3 text-left transition-all", on ? "border-primary/50 bg-primary/10" : "hover:bg-accent/60")}><p className="flex items-center gap-2 text-sm font-medium"><Icon className={cn("h-4 w-4", on ? "text-primary" : "text-muted-foreground")} aria-hidden />{p.title}</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">{p.body}</p><span className={cn("mt-2 inline-flex rounded-full border px-1.5 py-0.5 text-xs font-medium", on ? "border-primary/30 bg-primary/10 text-primary" : "border-border text-muted-foreground")}>{p.coverage}</span></button>;
                 })}
               </div>
             ) : (

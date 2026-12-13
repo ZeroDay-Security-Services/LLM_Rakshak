@@ -76,7 +76,7 @@ export function QuickScan({
       <div className="relative border-b border-border/70 px-5 py-4 sm:px-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+            <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
               <Gauge className="h-3.5 w-3.5 text-primary" aria-hidden />
               One-click scan
             </p>
@@ -142,7 +142,7 @@ export function QuickScan({
                     >
                       <span className="flex items-center gap-2 text-sm font-semibold"><Icon className={cn("h-4 w-4", on ? "text-primary" : "text-muted-foreground")} aria-hidden />{p.label}</span>
                       <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">{p.detail}</span>
-                      <span className={cn("mt-2 inline-flex rounded-full border px-1.5 py-0.5 text-[10px] font-medium", on ? "border-primary/30 bg-primary/10 text-primary" : "border-border text-muted-foreground")}>{p.coverage}</span>
+                      <span className={cn("mt-2 inline-flex rounded-full border px-1.5 py-0.5 text-xs font-medium", on ? "border-primary/30 bg-primary/10 text-primary" : "border-border text-muted-foreground")}>{p.coverage}</span>
                     </button>
                   );
                 })}

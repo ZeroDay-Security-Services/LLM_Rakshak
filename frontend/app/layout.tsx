@@ -4,6 +4,10 @@ import { GeistMono } from "geist/font/mono";
 import { Toaster } from "sonner";
 import "./globals.css";
 
+// A per-request CSP nonce requires server rendering. Static HTML would carry a
+// nonce in the header but not in its prebuilt inline scripts.
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3100"),
   title: { default: "ZeroDay's LLM Rakshak — AI security assessment", template: "%s · ZeroDay's LLM Rakshak" },

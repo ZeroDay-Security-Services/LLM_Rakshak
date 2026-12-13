@@ -146,19 +146,19 @@ export default function Models() {
                   <dl className="mt-4 grid grid-cols-2 gap-3 text-xs">
                     <div className="min-w-0 rounded-lg border bg-background/35 p-2.5">
                       <dt className="text-muted-foreground">Endpoint</dt>
-                      <dd className="mt-0.5 truncate font-mono text-[11px]" title={m.endpoint ?? "provider default"}>{m.endpoint ?? "provider default"}</dd>
+                      <dd className="mt-0.5 truncate font-mono text-xs" title={m.endpoint ?? "provider default"}>{m.endpoint ?? "provider default"}</dd>
                     </div>
                     <div className="min-w-0 rounded-lg border bg-background/35 p-2.5">
                       <dt className="text-muted-foreground">Credential</dt>
                       <dd className="mt-0.5 flex items-center gap-1.5">
                         <KeyRound className="h-3 w-3 text-muted-foreground" aria-hidden />
-                        {cred ? <span className="truncate font-mono text-[11px] text-success">{cred.preview}</span> : <Link href="/settings?tab=api" className="text-warning hover:underline">missing · add in Settings</Link>}
+                        {cred ? <span className="truncate font-mono text-xs text-success">{cred.preview}</span> : <Link href="/settings?tab=api" className="text-warning hover:underline">missing · add in Settings</Link>}
                       </dd>
                     </div>
                   </dl>
 
                   <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t pt-3">
-                    <p className="text-[11px] text-muted-foreground">Added {fmtDay(m.created_at)}{local ? " · self-hosted endpoint" : ""}</p>
+                    <p className="text-xs text-muted-foreground">Added {fmtDay(m.created_at)}{local ? " · self-hosted endpoint" : ""}</p>
                     {write && (
                       <div className="flex flex-wrap items-center justify-end gap-1">
                         <Button size="sm" variant="outline" asChild><Link href={`/assessments/new?model=${m.id}`}><ScanLine className="h-3 w-3" />Configure scan</Link></Button>

@@ -44,7 +44,8 @@ class Provider:
         if safe:
             s = get_settings()
             r = await safe_request("POST", url, headers=headers, json=payload, timeout=timeout,
-                                   allow_private=s.allow_private_targets, allow_http=s.allow_http_targets)
+                                   allow_private=s.allow_private_targets, allow_http=s.allow_http_targets,
+                                   allow_cidrs=s.private_target_cidrs)
             try:
                 return r.status, r.json(), r.text[:500]
             except Exception:  # noqa

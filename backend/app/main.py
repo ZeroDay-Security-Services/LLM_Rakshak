@@ -1,14 +1,18 @@
-import json, logging, sys, time, uuid
+import asyncio, json, logging, sys, time, uuid
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from . import jobs
 from .config_store import get_config
+from .core import ssrf
 from .core.config import get_settings
 from .db import close_db, db, ensure_indexes, init_db
 from .seed import seed
+
+log = logging.getLogger("llmguard.main")
 
 
 class JsonFormatter(logging.Formatter):
@@ -33,11 +37,33 @@ async def lifespan(app: FastAPI):
     s = get_settings()
     if s.is_prod and not s.cookie_secure:
         raise RuntimeError("COOKIE_SECURE must be true in production")
+    if s.allow_private_targets:
+        nets = ssrf._networks(s.private_target_cidrs)
+        log.warning("private target access is ENABLED; allow-list=%s",
+                    ", ".join(str(n) for n in nets) if nets else "ALL private addresses (no CIDR list configured)")
     await init_db()
     await ensure_indexes()
     await seed()
-    yield
-    await close_db()
+    await jobs.recover()
+    stop = asyncio.Event()
+
+    async def reaper():
+        while not stop.is_set():
+            try:
+                await asyncio.wait_for(stop.wait(), timeout=60)
+            except asyncio.TimeoutError:
+                try:
+                    await jobs.recover()
+                except Exception:  # noqa
+                    log.exception("scan reaper failed")
+
+    task = asyncio.create_task(reaper())
+    try:
+        yield
+    finally:
+        stop.set()
+        task.cancel()
+        await close_db()
 
 
 def create_app() -> FastAPI:
@@ -58,6 +84,15 @@ def create_app() -> FastAPI:
                 pass
         if int(request.headers.get("content-length") or 0) > 2_000_000:
             return JSONResponse({"detail": "Request too large"}, status_code=413)
+        # A chunked body has no Content-Length. Read it with a hard cap so a
+        # streamed upload cannot bypass the request size limit.
+        if request.method in ("POST", "PUT", "PATCH"):
+            buf = bytearray()
+            async for chunk in request.stream():
+                buf.extend(chunk)
+                if len(buf) > 2_000_000:
+                    return JSONResponse({"detail": "Request too large"}, status_code=413)
+            request._body = bytes(buf)
         resp = await call_next(request)
         resp.headers.update({"X-Request-ID": rid, "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
                              "Permissions-Policy": "camera=(), microphone=(), geolocation=()", "Cross-Origin-Opener-Policy": "same-origin"})

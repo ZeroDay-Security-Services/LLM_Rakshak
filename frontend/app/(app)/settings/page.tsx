@@ -398,7 +398,7 @@ function Security() {
               {sessions.data.map((s) => (
                 <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
                   <div className="min-w-0">
-                    <p className="truncate">{s.device}{s.current && <span className="ml-2 rounded bg-success/15 px-1.5 py-0.5 text-[10px] font-medium text-success">this device</span>}</p>
+                    <p className="truncate">{s.device}{s.current && <span className="ml-2 rounded bg-success/15 px-1.5 py-0.5 text-xs font-medium text-success">this device</span>}</p>
                     <p className="text-xs text-muted-foreground">{s.ip} · last active {fmtDate(s.last_used_at)}</p>
                   </div>
                   {!s.current && <Button size="sm" variant="ghost" onClick={async () => { await api(`/auth/sessions/${s.id}`, { method: "DELETE" }); toast.success("Session revoked"); sessions.reload(); }}>Revoke</Button>}

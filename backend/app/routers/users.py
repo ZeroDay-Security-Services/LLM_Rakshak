@@ -94,7 +94,7 @@ async def put_credential(provider: Provider, body: CredentialIn, request: Reques
     if body.endpoint:
         s = get_settings()
         try:
-            await resolve_and_validate(body.endpoint, allow_private=s.allow_private_targets, allow_http=s.allow_http_targets)
+            await resolve_and_validate(body.endpoint, allow_private=s.allow_private_targets, allow_http=s.allow_http_targets, allow_cidrs=s.private_target_cidrs)
         except SSRFError as e:
             raise HTTPException(422, f"Endpoint rejected: {e}")
     blob = {"api_key": body.api_key.strip()}
@@ -144,7 +144,7 @@ async def _validate_model(body: ModelIn, cu: CurrentUser) -> dict:
             raise HTTPException(422, "An endpoint URL is required for this provider")
         s = get_settings()
         try:
-            await resolve_and_validate(ep, allow_private=s.allow_private_targets, allow_http=s.allow_http_targets)
+            await resolve_and_validate(ep, allow_private=s.allow_private_targets, allow_http=s.allow_http_targets, allow_cidrs=s.private_target_cidrs)
         except SSRFError as e:
             raise HTTPException(422, f"Endpoint rejected: {e}")
         doc["endpoint"] = ep

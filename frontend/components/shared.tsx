@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { AlertTriangle, ChevronLeft, ChevronRight, ChevronRight as Sep, Inbox, RotateCw, ShieldAlert } from "lucide-react";
+import { AlertOctagon, AlertTriangle, ChevronLeft, ChevronRight, ChevronRight as Sep, Circle, Inbox, Info, RotateCw, ShieldAlert } from "lucide-react";
 import { Button, Card, Dialog, DialogContent, DialogClose, Skeleton } from "@/components/ui/primitives";
 import { cn, SEV_COLOR } from "@/lib/utils";
 import { useState } from "react";
@@ -88,12 +88,15 @@ export function StatCard({ label, value, hint, icon: Icon, tone, className }: { 
   );
 }
 
+const SEV_ICON: Record<string, any> = { critical: AlertOctagon, high: AlertTriangle, medium: ShieldAlert, low: Circle, info: Info };
 export function SeverityBadge({ severity }: { severity: string }) {
   const color = SEV_COLOR[severity] ?? "#64748b";
+  const Icon = SEV_ICON[severity] ?? Info;
+  const label = severity === "info" ? "informational" : severity;
   return (
     <span className="inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium capitalize" style={{ borderColor: color + "55", color, background: color + "14" }}>
-      <span className="h-1.5 w-1.5 rounded-full" style={{ background: color }} />
-      {severity === "info" ? "informational" : severity}
+      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
+      <span className="sr-only">Severity:</span>{label}
     </span>
   );
 }
@@ -189,7 +192,7 @@ export function ScoreRing({ score, size = 132, label }: { score: number | null |
       </svg>
       <div className="absolute text-center">
         <div className="text-3xl font-semibold tabular-nums" style={{ color }}>{score ?? "—"}</div>
-        {label && <div className="text-[11px] uppercase tracking-wide text-muted-foreground">{label}</div>}
+        {label && <div className="text-xs uppercase tracking-wide text-muted-foreground">{label}</div>}
       </div>
     </div>
   );

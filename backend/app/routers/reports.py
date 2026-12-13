@@ -86,6 +86,14 @@ async def list_(assessment_id: str | None = None, page: int = 1, size: int = 20,
                           exclude={"content", "owner_id", "org_id"})
 
 
+@router.get("/reports/{rid}")
+async def get(rid: str, cu: CurrentUser = Depends(require("report:read"))):
+    r = await db().assessment_reports.find_one({"_id": oid(rid, "report"), **scope(cu)}, {"content": 0})
+    if not r:
+        raise HTTPException(404, "Report not found")
+    return to_json(r) | {"id": str(r["_id"])}
+
+
 @router.get("/reports/{rid}/download")
 async def download(rid: str, request: Request, inline: int = 0, cu: CurrentUser = Depends(require("report:read"))):
     r = await db().assessment_reports.find_one({"_id": oid(rid, "report"), **scope(cu)})

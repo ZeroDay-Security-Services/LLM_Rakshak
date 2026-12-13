@@ -74,13 +74,14 @@ export default function Reports() {
                 <tbody>
                   {items.map((r: any) => (
                     <Tr key={r.id}>
-                      <Td><p className="font-mono text-xs">{r.report_id}</p><p className="mt-0.5 max-w-[16rem] truncate text-xs text-muted-foreground">{r.name}</p></Td>
+                      <Td><Link href={`/reports/${r.id}`} className="font-mono text-xs hover:text-primary">{r.report_id}</Link><p className="mt-0.5 max-w-[16rem] truncate text-xs text-muted-foreground">{r.name}</p></Td>
                       <Td><Link href={`/assessments/${r.assessment_id}`} className="max-w-[14rem] truncate hover:text-primary">{r.name}</Link></Td>
                       <Td><Badge variant={FORMAT_TONE[r.format] ?? "default"} className="uppercase">{r.format}</Badge></Td>
                       <Td>v{r.version}</Td>
                       <Td className="whitespace-nowrap text-muted-foreground">{(r.size / 1024).toFixed(0)} KB</Td>
                       <Td className="whitespace-nowrap text-muted-foreground">{fmtDate(r.created_at)}</Td>
                       <Td className="whitespace-nowrap text-right">
+                        <Button size="sm" variant="outline" asChild><Link href={`/reports/${r.id}`}><FileText className="h-3.5 w-3.5" />View</Link></Button>
                         <Button size="sm" variant="outline" loading={busy === r.id} onClick={() => get(r)}><Download className="h-3.5 w-3.5" />Download</Button>
                         {can("report:write") && <Button size="icon" variant="ghost" onClick={() => setDel(r)} aria-label={`Delete ${r.report_id}`}><Trash2 className="h-3.5 w-3.5 text-danger" /></Button>}
                       </Td>

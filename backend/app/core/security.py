@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError, InvalidHashError
 from cryptography.fernet import Fernet, MultiFernet, InvalidToken
-from jose import jwt, JWTError
+import jwt
 from .config import get_settings
 
 _ph = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=4)  # Argon2id (library default type)
@@ -63,7 +63,7 @@ def decode_access_token(token: str) -> dict | None:
     try:
         c = jwt.decode(token, get_settings().jwt_secret, algorithms=["HS256"])
         return c if c.get("typ") == "access" else None
-    except JWTError:
+    except jwt.PyJWTError:
         return None
 
 

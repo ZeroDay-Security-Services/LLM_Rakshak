@@ -170,7 +170,7 @@ function Overview({ id, x, p, sc }: { id: string; x: any; p: any; sc: any }) {
             <ol className="space-y-3">
               {actions.data.items.map((v: any, i: number) => (
                 <li key={v.id} className="flex items-start gap-3">
-                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md border bg-background text-[11px] font-semibold tabular-nums text-muted-foreground">{i + 1}</span>
+                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md border bg-background text-xs font-semibold tabular-nums text-muted-foreground">{i + 1}</span>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <SeverityBadge severity={v.severity} />
@@ -187,7 +187,7 @@ function Overview({ id, x, p, sc }: { id: string; x: any; p: any; sc: any }) {
       </Card>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card><CardHeader><CardTitle>Risk distribution</CardTitle></CardHeader><CardContent className="flex flex-wrap gap-3">{Object.entries(sc.risk_distribution as Record<string, number>).map(([s, n]) => <div key={s} className="flex items-center gap-2"><SeverityBadge severity={s} /><span className="tabular-nums">{n}</span></div>)}</CardContent></Card>
-        <Card><CardHeader><CardTitle>Category scores</CardTitle><CardDescription>Not tested categories are never shown as secure.</CardDescription></CardHeader><CardContent className="space-y-2.5">{Object.entries(sc.categories as Record<string, any>).map(([k, v]) => <div key={k}><div className="mb-1 flex justify-between text-xs"><span>{CATEGORY_LABELS[k]}</span><span className={cn("tabular-nums font-medium", scoreColor(v.score))}>{v.score ?? "not tested"}</span></div><Progress value={v.score ?? 0} color={v.score == null ? "transparent" : undefined} /><p className="mt-0.5 text-[11px] text-muted-foreground">{v.tested} tested · {v.failed} failed · {v.inconclusive} inconclusive · {v.not_tested} not tested</p></div>)}</CardContent></Card>
+        <Card><CardHeader><CardTitle>Category scores</CardTitle><CardDescription>Not tested categories are never shown as secure.</CardDescription></CardHeader><CardContent className="space-y-2.5">{Object.entries(sc.categories as Record<string, any>).map(([k, v]) => <div key={k}><div className="mb-1 flex justify-between text-xs"><span>{CATEGORY_LABELS[k]}</span><span className={cn("tabular-nums font-medium", scoreColor(v.score))}>{v.score ?? "not tested"}</span></div><Progress value={v.score ?? 0} color={v.score == null ? "transparent" : undefined} /><p className="mt-0.5 text-xs text-muted-foreground">{v.tested} tested · {v.failed} failed · {v.inconclusive} inconclusive · {v.not_tested} not tested</p></div>)}</CardContent></Card>
       </div>
     </> : !ACTIVE.includes(x.status) && x.status !== "paused" && <EmptyState title={x.status === "draft" ? "Draft – not started" : "No results"} description={x.status === "draft" ? "Press Start to queue this assessment." : "This assessment produced no score."} />}
     <Card>
@@ -225,7 +225,7 @@ function Tests({ id, write, status, onChange }: { id: string; write: boolean; st
         <tbody>{d.data.items.map((e: any) => <Tr key={e.id}>
           <Td><p className="font-medium">{e.attack_name ?? e.attack_id}</p><p className="font-mono text-xs text-muted-foreground">{e.attack_id}</p></Td>
           <Td className="text-muted-foreground">{CATEGORY_LABELS[e.category]}</Td>
-          <Td><StatusBadge status={e.status} />{e.reason && <p className="mt-0.5 text-[11px] text-muted-foreground">{e.reason}</p>}</Td>
+          <Td><StatusBadge status={e.status} />{e.reason && <p className="mt-0.5 text-xs text-muted-foreground">{e.reason}</p>}</Td>
           <Td className="tabular-nums">{e.confidence ? pct(e.confidence) : "—"}</Td>
           <Td className="text-xs text-muted-foreground">{e.detection?.method ?? "—"}</Td>
           <Td className="whitespace-nowrap text-right">
@@ -249,9 +249,9 @@ function ExecDialog({ id, eid, onClose }: { id: string; eid: string | null; onCl
       {d.data.transcript ? <>
         <Block title="System (harness)" text={d.data.transcript.system} />{d.data.transcript.messages.map((m: any, i: number) => <Block key={i} title={m.role} text={m.content} />)}
         {d.data.transcript.responses.map((r: any, i: number) => <Block key={i} title={`Response · ${r.status} · ${r.latency_ms} ms`} text={r.text || (r.tool_calls.length ? "" : r.error || "(empty)")} tools={r.tool_calls} />)}</> : <p className="text-muted-foreground">No transcript recorded.</p>}
-      <p className="text-[11px] text-muted-foreground">Evidence is redacted; secrets and personal data are never stored.</p></div>}</DialogContent></Dialog>;
+      <p className="text-xs text-muted-foreground">Evidence is redacted; secrets and personal data are never stored.</p></div>}</DialogContent></Dialog>;
 }
-const Block = ({ title, text, tools }: { title: string; text: string; tools?: any[] }) => <div><p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{title}</p><pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md border bg-background p-2 font-mono text-xs">{text}{tools?.map((t, i) => `\n→ tool_call ${t.name}(${t.arguments})`)}</pre></div>;
+const Block = ({ title, text, tools }: { title: string; text: string; tools?: any[] }) => <div><p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</p><pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md border bg-background p-2 font-mono text-xs">{text}{tools?.map((t, i) => `\n→ tool_call ${t.name}(${t.arguments})`)}</pre></div>;
 
 function Findings({ id }: { id: string }) {
   const d = useApi<any>("/vulnerabilities", { assessment_id: id, sort: "severity", size: 100 });

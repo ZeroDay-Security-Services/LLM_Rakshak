@@ -23,7 +23,16 @@ class Settings(BaseSettings):
     refresh_ttl_days: int = 14
     refresh_abs_ttl_days: int = 30
     task_backend: str = "celery"  # celery | inline
-    allow_private_targets: bool = False  # self-hosted LLMs on private networks; metadata IPs stay blocked
+    allow_private_targets: bool = False  # never default on; metadata IPs stay blocked
+    # Comma-separated CIDRs. When set, only these private ranges are reachable
+    # even if private targets are enabled. Empty means no private range.
+    private_target_cidrs: str = ""
+    # Auth rate limiting fails closed when Redis is unavailable.
+    rate_limit_fail_closed: bool = True
+    # A running scan with no heartbeat for this long is declared stuck.
+    stuck_scan_minutes: int = 15
+    # Platform settings cache TTL (seconds). Cuts one DB read per API request.
+    settings_cache_seconds: float = 5.0
     allow_http_targets: bool = False
     # Optional process-wide pacing between calls to the same hosted provider,
     # e.g. 4.2 for a 15 requests/minute quota. 0 disables pacing.
@@ -37,6 +46,14 @@ class Settings(BaseSettings):
     analysis_api_key: str | None = None
     analysis_model: str = "claude-sonnet-5-5"
     max_dos_payload_chars: int = 64000
+    # Scanner quality controls. Mutation and adaptive escalation are seeded and
+    # bounded by the per-run request/token Meter.
+    mutation_enabled: bool = True
+    max_mutations: int = 3
+    adaptive_enabled: bool = True
+    # Optional dry-run tool sandbox. Empty/disabled means no tool is executed.
+    tool_sandbox_enabled: bool = False
+    tool_allowlist: str = ""
 
     @field_validator("jwt_secret")
     @classmethod

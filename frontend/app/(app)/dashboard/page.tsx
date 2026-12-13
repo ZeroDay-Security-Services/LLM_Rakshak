@@ -82,10 +82,9 @@ export default function Dashboard() {
         />
 
         <Card className="relative overflow-hidden">
-          <div className="pointer-events-none absolute -left-20 -top-24 h-64 w-64 rounded-full bg-cyan/10 blur-3xl" aria-hidden />
           <CardContent className="relative flex h-full flex-col p-5 sm:p-6">
             <div className="flex items-center justify-between gap-3">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Security posture</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Security posture</p>
               <Badge variant="outline" className="font-normal">{d.data.charts.model_comparison.length} model{d.data.charts.model_comparison.length === 1 ? "" : "s"}</Badge>
             </div>
             <div className="mt-4 flex flex-col items-center gap-5 sm:flex-row">
@@ -95,7 +94,7 @@ export default function Dashboard() {
                 <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Latest completed score per model. Untested categories never count as secure.</p>
                 <div className="mt-3 flex flex-wrap justify-center gap-1.5 sm:justify-start">
                   {[["critical", t.critical], ["high", t.high], ["medium", t.medium], ["low", t.low]].map(([sev, n]) => (
-                    <span key={String(sev)} className="inline-flex items-center gap-1.5 rounded-md border bg-background/40 px-2 py-0.5 text-[11px] capitalize text-muted-foreground">
+                    <span key={String(sev)} className="inline-flex items-center gap-1.5 rounded-md border bg-background/40 px-2 py-0.5 text-xs capitalize text-muted-foreground">
                       <span className="h-1.5 w-1.5 rounded-full" style={{ background: SEV_COLOR[String(sev)] }} aria-hidden />
                       {sev} <span className="font-semibold tabular-nums text-foreground">{n}</span>
                     </span>
@@ -105,11 +104,11 @@ export default function Dashboard() {
             </div>
             <div className="mt-auto grid grid-cols-2 gap-2 pt-5">
               <div className="rounded-lg border bg-background/35 p-3">
-                <p className="text-[11px] text-muted-foreground">Open findings</p>
+                <p className="text-xs text-muted-foreground">Open findings</p>
                 <p className={cn("mt-0.5 text-xl font-semibold tabular-nums", open ? "text-warning" : "text-success")}>{open}</p>
               </div>
               <div className="rounded-lg border bg-background/35 p-3">
-                <p className="text-[11px] text-muted-foreground">Completed</p>
+                <p className="text-xs text-muted-foreground">Completed</p>
                 <p className="mt-0.5 text-xl font-semibold tabular-nums">{t.completed}<span className="ml-1 text-xs font-normal text-muted-foreground">/ {t.assessments}</span></p>
               </div>
             </div>
@@ -188,7 +187,7 @@ export default function Dashboard() {
                               <StatusBadge status={a.status} />
                               <div className="w-14 text-right">
                                 <p className={cn("text-sm font-semibold tabular-nums", scoreColor(a.score?.overall))}>{a.score?.overall ?? "—"}</p>
-                                <p className="text-[11px] text-muted-foreground">{a.score ? `${a.score.failed} findings` : total ? `${finished}/${total}` : "pending"}</p>
+                                <p className="text-xs text-muted-foreground">{a.score ? `${a.score.failed} findings` : total ? `${finished}/${total}` : "pending"}</p>
                               </div>
                               <ArrowRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden />
                             </div>
@@ -218,7 +217,7 @@ export default function Dashboard() {
                         <Link href={`/vulnerabilities/${v.id}`} className="flex items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0 hover:text-primary">
                           <div className="min-w-0">
                             <p className="truncate text-sm font-medium">{v.title}</p>
-                            <p className="truncate font-mono text-[11px] text-muted-foreground">{v.finding_id} · {timeAgo(v.detected_at)}</p>
+                            <p className="truncate font-mono text-xs text-muted-foreground">{v.finding_id} · {timeAgo(v.detected_at)}</p>
                           </div>
                           <SeverityBadge severity={v.severity} />
                         </Link>
@@ -262,10 +261,10 @@ export default function Dashboard() {
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
                               <p className="truncate text-sm font-medium">{m.name}</p>
-                              <p className="truncate font-mono text-[11px] text-muted-foreground">{m.provider}/{m.model}</p>
+                              <p className="truncate font-mono text-xs text-muted-foreground">{m.provider}/{m.model}</p>
                             </div>
                           </div>
-                          <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                          <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
                             <span>{last ? `Last scan ${timeAgo(last.created_at)}` : "No scans yet"}</span>
                             {last ? <Link href={`/assessments/${last.id}`} className="font-medium text-primary hover:underline">Open</Link> : <Link href="/models" className="font-medium text-primary hover:underline">Set up</Link>}
                           </div>

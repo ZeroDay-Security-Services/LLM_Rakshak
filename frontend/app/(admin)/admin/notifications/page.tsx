@@ -232,7 +232,7 @@ export default function AdminNotifications() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold">{f.title.trim() || "Notification title"}</p>
                     <p className="mt-0.5 line-clamp-3 text-xs leading-relaxed text-muted-foreground">{f.body.trim() || "Your message appears here."}</p>
-                    <p className="mt-1 text-[11px] text-muted-foreground">just now</p>
+                    <p className="mt-1 text-xs text-muted-foreground">just now</p>
                   </div>
                   <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
                 </div>

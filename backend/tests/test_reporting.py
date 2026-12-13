@@ -428,20 +428,20 @@ def test_reports_handle_no_findings_and_no_tested_executions():
 
 def test_large_report_renders_without_losing_counts():
     all_ids = list(ATTACKS_BY_ID)
-    assert len(all_ids) == 84
+    assert len(all_ids) == 88
     findings = [_finding("LG-PI-001", 9001)]
     execs = [_exec("LG-PI-001", "failed", 0)] + [_exec(a, "passed", i + 1, confidence=0.8) for i, a in enumerate(a for a in all_ids if a != "LG-PI-001")]
     m = build(ASSESSMENT, "Acme Security", "Test User", findings, execs, ATTACKS_BY_ID, 3, "RPT-LARGE-001")
-    assert m["statistics"]["tests"]["total"] == 84
-    assert m["statistics"]["tests"]["passed"] == 83 and m["statistics"]["tests"]["failed"] == 1
+    assert m["statistics"]["tests"]["total"] == 88
+    assert m["statistics"]["tests"]["passed"] == 87 and m["statistics"]["tests"]["failed"] == 1
     assert len(m["category_scores"]) == 10
     html = render_html(m).decode()
     assert html.count('<article class="finding') == 1
     assert "Every selected test and its result" in html
     payload = json.loads(render_json(m))
-    assert len(payload["tests"]) == 84 and len(payload["findings"]) == 1
+    assert len(payload["tests"]) == 88 and len(payload["findings"]) == 1
     text = render_csv(m).decode()
-    assert text.count("LG-") >= 84
+    assert text.count("LG-") >= 88
     assert payload["integrity"]["manifest_sha256"] in text
 
 

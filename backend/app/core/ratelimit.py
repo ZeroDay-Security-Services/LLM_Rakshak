@@ -21,13 +21,19 @@ def reset_redis() -> None:
 
 
 async def hit(key: str, limit: int, window: int) -> tuple[bool, int]:
-    """Fixed-window counter in Redis. Returns (allowed, retry_after_seconds). Fails open (logged) if Redis is down;
-    credential brute-force is additionally bounded by per-account lockout stored in MongoDB."""
+    """Fixed-window counter in Redis. Returns (allowed, retry_after_seconds).
+
+    When Redis is unavailable the default is to deny (fail closed) so an
+    outage cannot remove brute-force protection from login and other auth
+    endpoints. Set LLMGUARD_RATE_LIMIT_FAIL_CLOSED=false for availability.
+    """
     try:
         c, ttl = await get_redis().eval(_LUA, 1, f"rl:{key}", window)
         return c <= limit, max(int(ttl), 1)
     except Exception as e:  # noqa
         log.error("rate limiter unavailable: %s", e)
+        if get_settings().rate_limit_fail_closed:
+            return False, window
         return True, 0
 
 

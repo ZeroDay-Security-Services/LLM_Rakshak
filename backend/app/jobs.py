@@ -1,4 +1,5 @@
 import asyncio, logging
+from datetime import timedelta
 from bson import ObjectId
 from fastapi import HTTPException
 from .core.config import get_settings
@@ -41,3 +42,37 @@ async def dispatch(aid: ObjectId) -> ObjectId:
 async def wait_inline() -> None:
     if _inline:
         await asyncio.gather(*list(_inline), return_exceptions=True)
+
+
+async def recover() -> dict:
+    """Reap stuck scans and re-dispatch queued jobs after an API restart.
+
+    The queue set lives in MongoDB, not only in this process, so a deploy or a
+    crash does not lose queued work. A running scan with no heartbeat for
+    ``stuck_scan_minutes`` is marked failed instead of staying stuck forever.
+    """
+    s = get_settings()
+    cutoff = now() - timedelta(minutes=max(1, s.stuck_scan_minutes))
+    stale = [a async for a in db().assessments.find(
+        {"status": {"$in": ["running", "pausing", "cancelling"]}, "heartbeat_at": {"$lt": cutoff}},
+        {"_id": 1, "owner_id": 1, "name": 1})]
+    for a in stale:
+        msg = "Scan stopped updating and was marked failed by the stuck-scan reaper. Start it again."
+        await db().assessments.update_one({"_id": a["_id"]}, {"$set": {"status": "failed", "error": msg, "finished_at": now(), "control": None}})
+        await db().assessment_jobs.update_many({"assessment_id": a["_id"], "status": {"$in": ["queued", "running"]}},
+                                               {"$set": {"status": "failed", "error": msg, "finished_at": now()}})
+        await db().notifications.insert_one({"user_id": a["owner_id"], "type": "assessment_failed", "title": "Scan stopped",
+                                             "body": f"Assessment failed: {a.get('name') or a['_id']}", "link": f"/assessments/{a['_id']}",
+                                             "read": False, "created_at": now()})
+        log.warning("reaped stuck assessment %s", a["_id"])
+    queued = [a async for a in db().assessments.find({"status": "queued"}, {"_id": 1, "org_id": 1})]
+    requeued = 0
+    for a in queued:
+        await db().assessment_jobs.update_many({"assessment_id": a["_id"], "status": "queued"},
+                                               {"$set": {"status": "superseded", "finished_at": now()}})
+        try:
+            await dispatch(a["_id"])
+            requeued += 1
+        except Exception as e:  # noqa
+            log.error("could not re-dispatch %s: %s", a["_id"], e)
+    return {"stale": len(stale), "requeued": requeued}

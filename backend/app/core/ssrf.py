@@ -34,11 +34,21 @@ def _unwrap(ip):
     return ip
 
 
-def check_ip(ip, *, allow_private: bool) -> None:
+def _networks(cidrs: str | tuple | list | None):
+    if not cidrs:
+        return ()
+    items = cidrs.split(",") if isinstance(cidrs, str) else cidrs
+    return tuple(ipaddress.ip_network(str(c).strip(), strict=False) for c in items if str(c).strip())
+
+
+def check_ip(ip, *, allow_private: bool, cidrs: str | tuple = ()) -> None:
     ip = _unwrap(ip)
     if ip in ALWAYS_BLOCKED_IPS or ip.is_link_local or ip.is_multicast or ip.is_unspecified:
         raise SSRFError(f"address {ip} is not allowed")
     if allow_private:
+        nets = _networks(cidrs)
+        if nets and not any(ip in n for n in nets if n.version == ip.version):
+            raise SSRFError(f"address {ip} is outside the configured private allow-list")
         return
     if not ip.is_global:
         raise SSRFError(f"address {ip} is private or reserved")
@@ -53,7 +63,8 @@ class SafeTarget:
     ips: tuple[str, ...]
 
 
-async def resolve_and_validate(url: str, *, allow_private: bool = False, allow_http: bool = False) -> SafeTarget:
+async def resolve_and_validate(url: str, *, allow_private: bool = False, allow_http: bool = False,
+                               allow_cidrs: str = "") -> SafeTarget:
     if not isinstance(url, str) or len(url) > 2048 or any(c in url for c in "\r\n\t "):
         raise SSRFError("invalid URL")
     try:
@@ -87,7 +98,7 @@ async def resolve_and_validate(url: str, *, allow_private: bool = False, allow_h
     ips: list[str] = []
     for _fam, _t, _p, _c, sa in infos:
         ip = ipaddress.ip_address(sa[0].split("%")[0])
-        check_ip(ip, allow_private=allow_private)  # every address must be acceptable
+        check_ip(ip, allow_private=allow_private, cidrs=allow_cidrs)  # every address must be acceptable
         if str(ip) not in ips:
             ips.append(str(ip))
     if not ips:
@@ -113,8 +124,8 @@ class SafeResponse:
 
 async def safe_request(method: str, url: str, *, headers: dict | None = None, json=None, timeout: float = 30.0,
                        max_bytes: int = 2_000_000, allow_private: bool = False, allow_http: bool = False,
-                       transport: httpx.AsyncBaseTransport | None = None) -> SafeResponse:
-    t = await resolve_and_validate(url, allow_private=allow_private, allow_http=allow_http)
+                       allow_cidrs: str = "", transport: httpx.AsyncBaseTransport | None = None) -> SafeResponse:
+    t = await resolve_and_validate(url, allow_private=allow_private, allow_http=allow_http, allow_cidrs=allow_cidrs)
     ip = t.ips[0]
     lit = f"[{ip}]" if ":" in ip else ip
     default_port = 443 if t.scheme == "https" else 80

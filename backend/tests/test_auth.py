@@ -37,10 +37,13 @@ async def test_owner_email_cannot_be_self_registered(anon):
 async def test_weak_password_and_closed_registration(anon):
     r = await anon.post("/api/auth/register", json={"email": "w@example.com", "password": "short", "name": "W"})
     assert r.status_code == 422
+    from app.config_store import invalidate
     await db().platform_settings.update_one({"_id": "config"}, {"$set": {"registration_open": False}}, upsert=True)
+    invalidate()
     r = await anon.post("/api/auth/register", json={"email": "w2@example.com", "password": PW, "name": "W"})
     assert r.status_code == 403
     await db().platform_settings.update_one({"_id": "config"}, {"$set": {"registration_open": True}})
+    invalidate()
 
 
 async def test_csrf_required_for_cookie_sessions(app):
