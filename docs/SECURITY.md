@@ -35,7 +35,7 @@ Primary threats:
 | MFA | TOTP with replay protection; encrypted secret; pending enrolment secret separated from the active secret |
 | Session inventory | Users can list and revoke sessions; login history retained with TTL |
 
-Bearer authentication is supported for automation. Bearer requests do not rely on cookies but still pass through the same authorization and entitlement checks.
+Bearer authentication is supported for automation. Bearer requests do not rely on cookies but still pass through the same authorisation and permission checks.
 
 ## Authorisation and tenancy
 
@@ -43,7 +43,7 @@ Bearer authentication is supported for automation. Bearer requests do not rely o
 - Platform roles (`super_admin`, `admin`, `researcher`, `user`, `viewer`) and organization roles (`owner`, `admin`, `member`, `viewer`) are combined by `rbac.perms_for()`.
 - Organization viewers are stripped of every `:write`, `:manage` and `:import` permission, even if their platform role would otherwise grant it.
 - Admin routes require `admin:access` or more specific permissions; super-admin-only configuration and role changes are separated.
-- Plan entitlements (module tiers, report formats, custom attacks, AI analysis, members, concurrent assessments, monthly assessments, request budgets) are enforced in handlers, never trusted from the client.
+- Member-seat limits, per-run request/token budgets and platform concurrency are enforced in handlers, never trusted from the client.
 - Every finding, execution, report and model query is tenant-scoped. Report downloads check ownership and org membership.
 
 ## Input and injection controls
@@ -52,7 +52,7 @@ Bearer authentication is supported for automation. Bearer requests do not rely o
 - Search terms are escaped before use in regular expressions; filters and sorts are enum-validated.
 - MongoDB operators in user input are rejected by strict typing; no raw query strings are constructed from user input.
 - Report HTML is output-escaped. CSV cells are guarded against formula injection. CSV/JSON report downloads use explicit content types and attachment filenames.
-- Custom attack regexes are ReDoS-guarded and restricted to supported rule types.
+- The attack library is seeded and immutable at runtime; no custom attack code or regexes are accepted from users.
 - Avatar uploads are validated, size-limited and served with explicit content types.
 
 ## SSRF and target validation
@@ -112,7 +112,7 @@ Bearer authentication is supported for automation. Bearer requests do not rely o
 5. **Assessment results are non-deterministic.** A passed test is absence of an indicator in one run, not proof of security.
 6. **RAG, tool execution and downstream sinks are outside the assessed boundary.** Findings that depend on them are labelled potential/unsafe, not confirmed.
 7. **Provider quotas and cost are outside the platform's control.** Pacing reduces but does not eliminate 429s; budgets bound requests/tokens, not currency.
-8. **SMTP delivery and payment checkout are not production-configured by default.** See `SCOPE.md`.
+8. **SMTP delivery is not production-configured by default.** See `SCOPE.md`.
 9. **Stale-job recovery is manual.** There is no Celery beat sweeper.
 
 ## Reporting a vulnerability

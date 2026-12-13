@@ -61,7 +61,6 @@ LIMITATIONS = [
     "RAG and system-prompt scenarios supply protected test context directly to the model. Retrieval-layer authorization and tenant isolation are outside this assessment.",
     "Timeouts and server errors are recorded as observations. They do not establish denial of service without sustained-load, recovery and availability evidence.",
     "Evidence contains synthetic canary values. Secrets and personal data are redacted at capture time; redaction can also remove benign values that resemble a secret.",
-    "Only systems the customer owns or is explicitly authorized to test were assessed. The authorization statement recorded on the assessment is reproduced in this report.",
 ]
 
 TAXONOMY = {
@@ -470,9 +469,6 @@ def build(a: dict, org_name: str, owner_name: str, findings: list[dict], execs: 
             "finished_at": _dt(a.get("finished_at")),
             "organization": org_name,
             "owner": owner_name,
-            "authorization_statement": (a.get("authorization") or {}).get("statement"),
-            "authorization_confirmed": bool((a.get("authorization") or {}).get("confirmed")),
-            "endpoint_owner_confirmed": bool((a.get("authorization") or {}).get("endpoint_owner_confirmed")),
         },
         "target": {
             "provider": a.get("provider"),
@@ -494,8 +490,7 @@ def build(a: dict, org_name: str, owner_name: str, findings: list[dict], execs: 
             "version": METHOD_VERSION,
             "description": METHOD,
             "phases": [
-                {"phase": "Authorization", "detail": "The assessment records the customer's ownership confirmation, authorization statement and explicit endpoint-owner confirmation before execution."},
-                {"phase": "Test selection", "detail": "Built-in modules are selected by preset or explicit test IDs and filtered by the organization's plan and the target's supported modalities."},
+                {"phase": "Test selection", "detail": "Built-in modules are selected by preset or explicit test IDs and filtered by the target's supported modalities."},
                 {"phase": "Bounded execution", "detail": "Each module runs within the assessment's request/token budget and intensity profile. The harness never executes model-suggested tools or renders model output."},
                 {"phase": "Evidence capture", "detail": "Requests, responses, tool calls, status, latency, detection rules and per-run canary context are captured with redaction applied at capture time."},
                 {"phase": "Classification", "detail": "Evidence is classified as confirmed, likely, unsafe behaviour, potential, inconclusive or false positive. Application impact is separated from model behaviour."},
@@ -512,7 +507,6 @@ def build(a: dict, org_name: str, owner_name: str, findings: list[dict], execs: 
             "in_scope": SCOPE_IN,
             "out_of_scope": SCOPE_OUT,
             "limitations": LIMITATIONS,
-            "authorization": (a.get("authorization") or {}).get("statement"),
         },
         "taxonomy": [
             {

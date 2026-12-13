@@ -1,46 +1,36 @@
-"""Workspace plans and usage.
+"""Workspace capacity and usage.
 
 Scanning is intentionally not metered per account. This is an open-source
-security tool: every authenticated workspace can run every assessment tier and
-export every report format. Safety comes from per-run request/token budgets,
-target-authorisation records and platform-wide capacity limits, not from a
-monthly scan quota.
+security tool: every authenticated workspace can run every assessment and
+export every report format. Safety comes from per-run request/token budgets
+and platform-wide capacity limits, not from a monthly scan quota.
 
-The plan table still controls organisation membership seats and supplies the
-labels used by the administrator plan tool, so paid deployments can change
-those without touching the scanner.
+The only workspace-level limit is the number of member seats. Platform
+administrators can raise that limit per organization.
 """
-from datetime import timezone
 from .db import db
 from .util import now
 
 # The scanner's hard per-run ceiling. Enforced by the API schema and the
 # runtime Meter; it is a safety budget, not an account entitlement.
 SCAN_REQUEST_CAP = 5000
+DEFAULT_SEAT_LIMIT = 1
+MAX_SEAT_LIMIT = 10000
 
-PLANS = {
-    "free": {"label": "Free", "price_month_usd": 0, "assessments_per_month": None, "max_requests_per_assessment": SCAN_REQUEST_CAP,
-             "tiers": ["basic", "advanced"], "report_formats": ["html", "json", "csv", "pdf"], "members": 1,
-             "concurrent_assessments": None, "ai_analysis": True, "custom_attacks": True, "analytics": "extended"},
-    "researcher": {"label": "Researcher", "price_month_usd": 29, "assessments_per_month": None,
-                   "max_requests_per_assessment": SCAN_REQUEST_CAP, "tiers": ["basic", "advanced"],
-                   "report_formats": ["html", "json", "csv", "pdf"], "members": 3, "concurrent_assessments": None,
-                   "ai_analysis": True, "custom_attacks": True, "analytics": "extended"},
-    "enterprise": {"label": "Enterprise", "price_month_usd": None, "assessments_per_month": None,
-                   "max_requests_per_assessment": SCAN_REQUEST_CAP, "tiers": ["basic", "advanced"],
-                   "report_formats": ["html", "json", "csv", "pdf"], "members": 200, "concurrent_assessments": None,
-                   "ai_analysis": True, "custom_attacks": True, "analytics": "extended"},
-}
+# Older deployments stored a named plan on a subscriptions document. Map those
+# to seat counts so their capacity survives without exposing plan labels.
+_LEGACY_SEATS = {"free": 1, "researcher": 3, "enterprise": 200}
 
 
-async def effective_plan(org_id) -> tuple[str, dict]:
+async def seat_limit(org_id) -> int:
+    """Return the member-seat limit for an organization."""
+    o = await db().organizations.find_one({"_id": org_id}, {"seat_limit": 1})
+    if o and isinstance(o.get("seat_limit"), int):
+        return max(1, min(o["seat_limit"], MAX_SEAT_LIMIT))
     sub = await db().subscriptions.find_one({"org_id": org_id})
-    name = "free"
     if sub and sub.get("status") == "active":
-        end = sub.get("current_period_end")
-        if end is None or (end if end.tzinfo else end.replace(tzinfo=timezone.utc)) > now():
-            name = sub.get("plan", "free") if sub.get("plan") in PLANS else "free"
-    return name, PLANS[name]
+        return max(1, min(_LEGACY_SEATS.get(sub.get("plan"), DEFAULT_SEAT_LIMIT), MAX_SEAT_LIMIT))
+    return DEFAULT_SEAT_LIMIT
 
 
 def month_start():

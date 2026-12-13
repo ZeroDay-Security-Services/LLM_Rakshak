@@ -2,7 +2,6 @@ from datetime import timedelta
 from fastapi import APIRouter, Depends
 from ..db import db
 from ..deps import CurrentUser, require, scope
-from ..entitlements import effective_plan
 from ..util import now, to_json
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
@@ -30,15 +29,14 @@ async def dashboard(cu: CurrentUser = Depends(require("assessment:read"))):
     models = [{"model": k, "score": v["score"]["overall"], "assessment": str(v["_id"])} for k, v in latest_per_model.items()]
     for r in models:
         r["findings"] = await V.count_documents({**open_v, "model": r["model"]})
-    recent_a = [to_json(a, {"owner_id", "org_id", "authorization", "attack_ids", "limits", "params", "system_prompt"}) async for a in A.find({**m, "status": {"$ne": "draft"}}).sort("created_at", -1).limit(5)]
+    recent_a = [to_json(a, {"owner_id", "org_id", "attack_ids", "limits", "params", "system_prompt"}) async for a in A.find({**m, "status": {"$ne": "draft"}}).sort("created_at", -1).limit(5)]
     recent_v = [to_json(v, {"owner_id", "org_id", "evidence", "reproduction_steps", "history", "description", "impact", "remediation"}) async for v in V.find(m).sort("detected_at", -1).limit(5)]
     recent_r = [to_json(r, {"content", "owner_id", "org_id"}) async for r in db().assessment_reports.find(m).sort("created_at", -1).limit(5)]
     acct = [to_json(h, {"user_id", "expires_at"}) async for h in db().login_history.find({"user_id": cu.id}).sort("ts", -1).limit(5)]
     notifs = [to_json(n, {"user_id", "expires_at"}) async for n in db().notifications.find({"user_id": cu.id}).sort("created_at", -1).limit(5)]
-    _, plan = await effective_plan(cu.org_id)
     return {"empty": total == 0, "totals": {"assessments": total, "completed": by_status.get("completed", 0), "running": sum(by_status.get(k, 0) for k in ("running", "queued", "pausing")),
                                             "vulnerabilities": sum(sev.values()), **{k: sev.get(k, 0) for k in SEV}, "posture_score": posture},
             "charts": {"severity": [{"severity": s, "count": sev.get(s, 0)} for s in SEV], "categories": [{"category": k, "count": v} for k, v in cat.items()],
                        "assessment_history": history, "score_trend": [{"date": to_json(a["finished_at"])[:10], "score": a["score"]["overall"], "name": a["name"]} for a in reversed(done[:20])],
                        "model_comparison": models, "outcomes": [{"status": s, "count": by_status.get(s, 0)} for s in ("completed", "failed", "cancelled")]},
-            "recent": {"assessments": recent_a, "vulnerabilities": recent_v, "reports": recent_r, "account_activity": acct, "notifications": notifs}, "analytics_level": plan["analytics"]}
+            "recent": {"assessments": recent_a, "vulnerabilities": recent_v, "reports": recent_r, "account_activity": acct, "notifications": notifs}}

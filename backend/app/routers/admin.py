@@ -11,7 +11,7 @@ from ..core.config import get_settings
 from ..core.ratelimit import client_ip, get_redis
 from ..db import db
 from ..deps import CurrentUser, HIDDEN_USER, require
-from ..entitlements import PLANS, effective_plan, usage_this_month
+from ..entitlements import MAX_SEAT_LIMIT, seat_limit, usage_this_month
 from ..rbac import ROLES
 from ..util import esc_re, now, oid, paginate, to_json
 
@@ -38,9 +38,8 @@ class Announcement(BaseModel):
     active: bool = True
 
 
-class PlanPatch(BaseModel):
-    plan: Literal["free", "researcher", "enterprise"]
-    days: int | None = Field(default=None, ge=1, le=3650)
+class SeatsPatch(BaseModel):
+    members: int = Field(ge=1, le=MAX_SEAT_LIMIT)
 
 
 class AdminNotification(BaseModel):
@@ -92,7 +91,7 @@ async def stats(cu: CurrentUser = Depends(require("admin:read"))):
             "provider_usage": {k: {"requests": v["requests"], "tokens": v["tokens"], "assessments": v["n"]} for k, v in prov.items()},
             "api_requests_total": sum(v["requests"] for v in prov.values()),
             "errors": {"failed_assessments_7d": await A.count_documents({"status": "failed", "finished_at": {"$gte": now() - timedelta(days=7)}}), "failed_jobs_7d": await db().assessment_jobs.count_documents({"status": "failed", "created_at": {"$gte": now() - timedelta(days=7)}})},
-            "plans": {r["_id"]: r["n"] async for r in db().subscriptions.aggregate([{"$group": {"_id": "$plan", "n": {"$sum": 1}}}])},
+            "organizations": {"total": await db().organizations.count_documents({})},
             "notifications": {"broadcasts": await db().notification_broadcasts.count_documents({}),
                               "sent": await db().notifications.count_documents({"type": "admin"}),
                               "unread": await db().notifications.count_documents({"type": "admin", "read": False})}}
@@ -167,7 +166,7 @@ async def user_detail(uid: str, cu: CurrentUser = Depends(require("admin:users")
     mem = await db().organization_members.find_one({"user_id": u["_id"]})
     return {"user": to_json(u, HIDDEN_USER | {"preferences"}), "platform_owner": u["email"] == get_settings().admin_email,
             "usage": await usage_this_month(mem["org_id"]) if mem else None,
-            "plan": (await effective_plan(mem["org_id"]))[0] if mem else None,
+            "seat_limit": await seat_limit(mem["org_id"]) if mem else None,
             "assessments": await db().assessments.count_documents({"owner_id": u["_id"], "status": {"$ne": "draft"}}),
             "activity": [to_json(a, {"_id", "hash", "prev"}) async for a in db().audit_logs.find({"actor_id": uid}).sort("seq", -1).limit(30)],
             "logins": [to_json(h, {"user_id", "expires_at"}) async for h in db().login_history.find({"user_id": u["_id"]}).sort("ts", -1).limit(15)]}
@@ -205,21 +204,20 @@ async def patch_user(uid: str, body: UserPatch, request: Request, cu: CurrentUse
     return to_json(await db().users.find_one({"_id": u["_id"]}), HIDDEN_USER)
 
 
-@router.put("/users/{uid}/plan")
-async def set_plan(uid: str, body: PlanPatch, request: Request, cu: CurrentUser = Depends(require("admin:billing"))):
+@router.put("/users/{uid}/seats")
+async def set_seats(uid: str, body: SeatsPatch, request: Request, cu: CurrentUser = Depends(require("admin:seats"))):
     mem = await db().organization_members.find_one({"user_id": oid(uid, "user"), "role": "owner"})
     if not mem:
         raise HTTPException(404, "No owned organization")
-    await db().subscriptions.update_one({"org_id": mem["org_id"]}, {"$set": {"plan": body.plan, "status": "active", "provider": "admin", "updated_at": now(),
-                                         "current_period_end": now() + timedelta(days=body.days) if body.days else None}}, upsert=True)
-    await audit("admin.plan_set", actor_id=cu.id, actor_email=cu.user["email"], target=uid, ip=client_ip(request), meta={"plan": body.plan})
-    return {"plan": body.plan}
+    await db().organizations.update_one({"_id": mem["org_id"]}, {"$set": {"seat_limit": body.members, "updated_at": now()}})
+    await audit("admin.seats_set", actor_id=cu.id, actor_email=cu.user["email"], target=uid, ip=client_ip(request), meta={"members": body.members})
+    return {"members": body.members}
 
 
 @router.get("/assessments")
 async def assessments(status: str | None = None, page: int = 1, size: int = 25, cu: CurrentUser = Depends(require("admin:read"))):
     flt = {"status": status} if status else {"status": {"$ne": "draft"}}
-    return await paginate(db().assessments, flt, sort=[("created_at", -1)], page=page, size=size, exclude={"system_prompt", "authorization", "attack_ids", "notes", "summary", "score"})
+    return await paginate(db().assessments, flt, sort=[("created_at", -1)], page=page, size=size, exclude={"system_prompt", "attack_ids", "notes", "summary", "score"})
 
 
 @router.get("/settings")

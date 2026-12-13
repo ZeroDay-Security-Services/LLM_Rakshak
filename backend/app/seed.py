@@ -9,13 +9,18 @@ from .util import now
 async def ensure_platform_admin() -> dict:
     """Guarantee that the configured owner account is an active super admin.
 
-    The account itself is created through registration or the CLI; this only
-    repairs the role after a restore, an accidental edit or a fresh deployment.
+    The account itself is created through the CLI, never by public
+    registration; this only repairs the role after a restore, an accidental edit
+    or a fresh deployment.
     """
     email = get_settings().admin_email
-    u = await db().users.find_one({"email": email}, {"role": 1, "is_active": 1})
+    u = await db().users.find_one({"email": email}, {"role": 1, "is_active": 1, "email_verified": 1})
     if not u:
         return {"email": email, "provisioned": False}
+    # Only a verified owner account may be promoted. Self-registration cannot
+    # create this account any more, and an unverified row must not become admin.
+    if u.get("email_verified") is not True:
+        return {"email": email, "provisioned": False, "reason": "owner account is not verified"}
     upd = {}
     if u.get("role") != "super_admin":
         upd["role"] = "super_admin"

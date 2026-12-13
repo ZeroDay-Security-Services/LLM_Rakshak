@@ -32,7 +32,6 @@ export default function AssessmentDetail() {
   const p = prog.data;
   const sc = x.score;
   const write = can("assessment:write");
-  const attackTier = x.preset === "full" ? "Basic + advanced" : x.preset ? "Basic" : "Basic + advanced (custom selection)";
 
   const act = async (name: string, path: string, msg: string) => {
     setBusy(name);
@@ -51,21 +50,38 @@ export default function AssessmentDetail() {
   async function runAgain() {
     setRerun(true);
     try {
-      const q = await api<any>("/assessments/quick", {
-        method: "POST",
-        body: { model_config_id: x.model_config_id, preset: x.preset ?? "standard", intensity: x.intensity },
-      });
-      toast.success("New scan queued from the saved authorisation");
-      router.push(`/assessments/${q.id}`);
-    } catch (e) {
-      const ae = e as ApiError;
-      if (ae.status === 409) {
-        toast.error("This target has no saved authorisation. Authorise it once to enable one-click reruns.", {
-          action: { label: "Authorise", onClick: () => router.push("/models") },
+      // Reproduce the same scope. Preset scans use the one-click path; custom
+      // scans keep their exact test selection, limits and AI-analysis setting
+      // instead of silently widening to the standard preset.
+      let id: string;
+      if (x.preset) {
+        const q = await api<any>("/assessments/quick", {
+          method: "POST",
+          body: { model_config_id: x.model_config_id, preset: x.preset, intensity: x.intensity, ai_analysis: x.ai_analysis },
         });
+        id = q.id;
       } else {
-        toast.error(ae.message);
+        const created = await api<any>("/assessments", {
+          method: "POST",
+          body: {
+            name: `${x.name} (rerun)`.slice(0, 120),
+            model_config_id: x.model_config_id,
+            system_prompt: x.system_prompt,
+            attack_ids: x.attack_ids,
+            intensity: x.intensity,
+            limits: x.limits,
+            params: x.params,
+            ai_analysis: x.ai_analysis,
+            notes: x.notes,
+          },
+        });
+        await api(`/assessments/${created.id}/start`, { method: "POST" });
+        id = created.id;
       }
+      toast.success("New scan queued");
+      router.push(`/assessments/${id}`);
+    } catch (e) {
+      toast.error((e as ApiError).message);
     } finally {
       setRerun(false);
     }
@@ -76,7 +92,7 @@ export default function AssessmentDetail() {
       <PageHeader
         title={x.name}
         crumbs={[{ label: "Assessments", href: "/assessments" }, { label: x.name }]}
-        description={`${x.provider}/${x.model_name} · ${x.preset ?? "custom"} · ${attackTier} · intensity ${x.intensity} · created ${fmtDate(x.created_at)}`}
+        description={`${x.provider}/${x.model_name} · ${x.preset ?? "custom"} · intensity ${x.intensity} · created ${fmtDate(x.created_at)}`}
         actions={
           <>
             <StatusBadge status={x.status} />
@@ -120,7 +136,8 @@ function Overview({ id, x, p, sc }: { id: string; x: any; p: any; sc: any }) {
           <CardDescription>{p.finished} of {p.total} tests finished{p.running?.length ? ` · running ${p.running.join(", ")}` : ""}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          <Progress value={p.percent} />
+          <Progress value={p.percent} label="Assessment progress" />
+          <p className="text-xs text-muted-foreground" aria-live="polite">{p.percent}% complete</p>
           <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">{Object.entries(p.counts as Record<string, number>).map(([k, v]) => <span key={k}><StatusBadge status={k} /> <span className="tabular-nums">{v}</span></span>)}</div>
           <p className="text-xs text-muted-foreground">Requests used {p.usage?.requests ?? 0} / {p.limits?.max_requests} · tokens {p.usage?.tokens ?? 0}</p>
         </CardContent>
@@ -180,14 +197,11 @@ function Overview({ id, x, p, sc }: { id: string; x: any; p: any; sc: any }) {
         <Row k="Model" v={x.model_name} />
         <Row k="Endpoint" v={x.endpoint ?? "provider default"} />
         <Row k="Preset" v={x.preset ?? "custom"} />
-        <Row k="Attack tier" v={x.preset === "full" ? "Basic + advanced" : x.preset ? "Basic" : "Basic + advanced (custom selection)"} />
         <Row k="Intensity" v={x.intensity} />
         <Row k="Request budget" v={x.limits.max_requests} />
         <Row k="Timeout / retries" v={`${x.limits.timeout}s / ${x.limits.retries}`} />
         <Row k="Selected attacks" v={x.attack_ids.length} />
         <Row k="AI analysis" v={x.ai_analysis ? "enabled" : "off"} />
-        <Row k="Authorisation source" v={x.authorization?.source ?? "manual"} />
-        <div className="sm:col-span-2"><Row k="Authorisation" v={x.authorization?.statement} /></div>
       </CardContent>
     </Card>
   </div>;
@@ -247,6 +261,7 @@ function Findings({ id }: { id: string }) {
   return <>
     <div className="mb-3 flex flex-wrap items-center gap-2">
       <span className="text-sm text-muted-foreground">{d.data.total} finding{d.data.total === 1 ? "" : "s"}</span>
+      {d.data.total > d.data.items.length && <span className="text-xs text-warning">Showing the first {d.data.items.length}; open Vulnerabilities for the full list.</span>}
       {counts.map((c) => <span key={c.severity} className="flex items-center gap-1.5"><SeverityBadge severity={c.severity} /><span className="text-xs tabular-nums text-muted-foreground">{c.count}</span></span>)}
     </div>
     <Card>

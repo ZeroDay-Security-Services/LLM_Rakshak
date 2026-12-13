@@ -51,9 +51,6 @@ All backend variables use the `LLMGUARD_` prefix for compatibility. User-visible
 | `LLMGUARD_SMTP_HOST/PORT/USER/PASSWORD/FROM` | no | — | Verification/reset/invite email |
 | `LLMGUARD_ANALYSIS_API_KEY` | no | — | Platform Anthropic key for optional AI analysis |
 | `LLMGUARD_ANALYSIS_MODEL` | no | `claude-sonnet-5-5` | Analysis model |
-| `LLMGUARD_PAYMENTS_ENABLED` | no | `false` | Enables the payment architecture hook |
-| `LLMGUARD_STRIPE_WEBHOOK_SECRET` | no | — | Stripe signature verification |
-| `LLMGUARD_RAZORPAY_WEBHOOK_SECRET` | no | — | Razorpay signature verification |
 
 Frontend:
 
@@ -151,8 +148,7 @@ Expected current result: **76 passed**. See [`TEST_REPORT.md`](TEST_REPORT.md).
 | 429 from a provider | Quota exhausted | Set provider pacing, reduce concurrency/intensity, wait for the quota window |
 | `Future attached to a different loop` in tests | Old pytest-asyncio | Use `pytest-asyncio==1.4.1.post1` or newer |
 | Frontend rewrites hit the wrong API | `BACKEND_URL` baked at build time | Rebuild with the correct `BACKEND_URL` |
-| PDF export unavailable | Plan or missing dependency | Use Researcher/Enterprise; ensure the PDF renderer is installed |
-| 501 on billing checkout | Payment adapter intentionally disabled | Configure a provider; webhooks alone do not create checkout sessions |
+| PDF export unavailable | Missing dependency | Ensure the PDF renderer is installed |
 
 ## 8. Security checklist for local use
 

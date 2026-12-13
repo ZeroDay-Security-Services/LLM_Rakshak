@@ -100,12 +100,6 @@ class ModelIn(BaseModel):
         return v
 
 
-class Authorization(BaseModel):
-    confirmed: bool
-    statement: str = Field(min_length=20, max_length=1000)
-    endpoint_owner_confirmed: bool = False
-
-
 class Limits(BaseModel):
     max_requests: int = Field(default=150, ge=5, le=5000)
     max_tokens: int = Field(default=200000, ge=1000, le=5000000)
@@ -124,12 +118,11 @@ class AssessmentIn(BaseModel):
     limits: Limits = Limits()
     params: ModelParams | None = None
     ai_analysis: bool = False
-    authorization: Authorization
     notes: str = Field(default="", max_length=2000)
 
 
 class QuickScanIn(BaseModel):
-    """One-click assessment: the target must already carry a stored authorization."""
+    """One-click assessment from a saved target and preset."""
     model_config_id: str = Field(min_length=24, max_length=24)
     preset: Literal["quick", "standard", "full"] = "standard"
     intensity: Literal["low", "medium", "high"] = "medium"

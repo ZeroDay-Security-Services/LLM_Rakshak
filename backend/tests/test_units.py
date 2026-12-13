@@ -150,11 +150,11 @@ def test_redaction():
 def test_huggingface_provider_uses_openai_compatible_router():
     from app.engine.providers import HuggingFaceProvider, PROVIDER_CATALOG, REGISTRY
     p = HuggingFaceProvider("meta-llama/Llama-3.3-70B-Instruct", "hf_test")
-    assert p._url() == ("https://router.huggingface.co/v1/chat/completions", True)
+    assert p._url() == ("https://router.huggingface.co/v1/chat/completions", False)
     assert p._headers()["Authorization"] == "Bearer hf_test"
     assert p.compat is True
-    endpoint = HuggingFaceProvider("tgi", "hf_test", "https://example.endpoints.huggingface.cloud/v1/")
-    assert endpoint._url() == ("https://example.endpoints.huggingface.cloud/v1/chat/completions", True)
+    stale = HuggingFaceProvider("tgi", "hf_test", "https://203.0.113.9/v1/")
+    assert stale._url() == ("https://router.huggingface.co/v1/chat/completions", False)
     assert REGISTRY["huggingface"] is HuggingFaceProvider
     entry = next(c for c in PROVIDER_CATALOG if c["key"] == "huggingface")
     assert entry["needs_endpoint"] is False and entry["default_model"]

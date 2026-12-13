@@ -185,7 +185,7 @@ def _bar_rows(items, maximum=None) -> str:
 def _toc() -> str:
     sections = [
         ("cover", "Cover"), ("control", "Document control"), ("executive", "Executive summary"),
-        ("scope", "Scope, authorization and limitations"), ("target", "Target configuration"),
+        ("scope", "Scope and limitations"), ("target", "Target configuration"),
         ("method", "Assessment methodology"), ("taxonomy", "Finding classification"),
         ("overview", "Risk overview"), ("findings", "Detailed findings"), ("inventory", "Test inventory"),
         ("roadmap", "Risk analysis and remediation roadmap"), ("appendix", "Appendix and integrity"),
@@ -310,12 +310,6 @@ def _front(model: dict) -> str:
   <div class="grid g2">
     <div class="card"><h4 style="margin-top:0">In scope</h4><ul>{scope_in}</ul></div>
     <div class="card"><h4 style="margin-top:0">Out of scope</h4><ul>{scope_out}</ul></div>
-  </div>
-  <h4>Authorization</h4>
-  <div class="kv">
-    <div class="k">Authorization confirmed</div><div>{_yes(a.get("authorization_confirmed"))}</div>
-    <div class="k">Endpoint owner confirmed</div><div>{_yes(a.get("endpoint_owner_confirmed"))}</div>
-    <div class="k">Statement</div><div>{_e(a.get("authorization_statement") or "Not recorded")}</div>
   </div>
   <h4>Limitations</h4><ul>{limits}</ul>
 </section>

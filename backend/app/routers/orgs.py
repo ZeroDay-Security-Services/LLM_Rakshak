@@ -8,7 +8,7 @@ from ..core.mailer import send_email
 from ..core.ratelimit import client_ip, limit
 from ..db import db
 from ..deps import CurrentUser, current_user, require
-from ..entitlements import effective_plan, usage_this_month
+from ..entitlements import seat_limit, usage_this_month
 from ..schemas import InviteIn, MemberRoleIn, OrgPatch
 from ..util import now, oid, to_json
 
@@ -18,8 +18,7 @@ router = APIRouter(prefix="/api/orgs", tags=["organizations"])
 @router.get("/current")
 async def current(cu: CurrentUser = Depends(require("org:read"))):
     o = await db().organizations.find_one({"_id": cu.org_id})
-    pname, plan = await effective_plan(cu.org_id)
-    return {"organization": to_json(o), "role": cu.org_role, "plan": {"name": pname, **plan}, "usage": await usage_this_month(cu.org_id)}
+    return {"organization": to_json(o), "role": cu.org_role, "seats": {"limit": await seat_limit(cu.org_id)}, "usage": await usage_this_month(cu.org_id)}
 
 
 @router.patch("/current")
@@ -52,10 +51,10 @@ async def invite(body: InviteIn, request: Request, cu: CurrentUser = Depends(req
     cfg = await get_config()
     if not cfg["features"]["organizations"]:
         raise HTTPException(403, "Organizations are disabled")
-    _, plan = await effective_plan(cu.org_id)
+    limit = await seat_limit(cu.org_id)
     pending = await db().invitations.count_documents({"org_id": cu.org_id})
-    if (await usage_this_month(cu.org_id))["members"] + pending >= plan["members"]:
-        raise HTTPException(403, f"Member limit reached for the {plan['label']} plan. Upgrade to invite team members.")
+    if (await usage_this_month(cu.org_id))["members"] + pending >= limit:
+        raise HTTPException(403, "Member limit reached for this workspace. Remove a member or ask a platform administrator to raise the seat allocation.")
     email = body.email.lower()
     u = await db().users.find_one({"email": email}, {"_id": 1})
     if u and await db().organization_members.find_one({"org_id": cu.org_id, "user_id": u["_id"]}):

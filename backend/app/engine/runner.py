@@ -16,6 +16,8 @@ from .templating import TOOLS, build_messages, build_system, new_context, render
 log = logging.getLogger("llmguard.runner")
 BACKOFF_BASE = 1.0
 RETRYABLE = {"rate_limited", "timeout", "network_error", "server_error"}
+PROVIDER_STATUSES = {"auth_error", "rate_limited", "payment_required", "server_error", "timeout", "network_error", "client_error"}
+USABLE_STATUSES = {"passed", "failed", "inconclusive"}
 INTENSITY = {"low": {"conc": 1, "delay": 0.5, "dos": 4000, "burst": 8}, "medium": {"conc": 2, "delay": 0.2, "dos": 16000, "burst": 16},
              "high": {"conc": 4, "delay": 0.0, "dos": 48000, "burst": 32}}
 
@@ -82,6 +84,24 @@ def _ex(r: ProviderResponse) -> detectors.Exchange:
     return detectors.Exchange(r.text, r.tool_calls, r.status, r.output_tokens, r.truncated, r.latency_ms, r.error)
 
 
+def _provider_failure(status: str, detail: str = "") -> str:
+    if status == "network_error":
+        msg = "Rakshak could not reach the provider endpoint. Check the endpoint URL and outbound network access."
+    elif status == "timeout":
+        msg = "The provider did not respond within the request timeout."
+    elif status == "auth_error":
+        msg = "The provider rejected the API key. Update it in Settings → API configuration."
+    elif status == "rate_limited":
+        msg = "The provider rate limit or quota for this API key is exhausted. Wait and retry, or use another key."
+    elif status == "payment_required":
+        msg = "The provider account has no available credit or quota for this model (HTTP 402)."
+    elif status == "server_error":
+        msg = "The provider returned an upstream server error. This is a provider-side failure, not a Rakshak defect."
+    else:
+        msg = "The provider rejected the request. Check the model ID, endpoint and parameters."
+    return f"{msg} Upstream detail: {detail[:200]}" if detail else msg
+
+
 async def _control(aid) -> str | None:
     d = await db().assessments.find_one({"_id": aid}, {"control": 1})
     return (d or {}).get("control")
@@ -146,10 +166,14 @@ async def execute_attack(attack: dict, a: dict, meter: Meter, secrets_to_redact:
         det = analysis.apply_ai(det, await analyzer.judge(attack, txt, det))
     for t in det.triggered:
         t["detail"] = redact(str(t.get("detail", "")), extra, 300)
+    error_status = None
+    if det.verdict == "error":
+        bad = next((e for e in flat if e.status != "ok"), None)
+        error_status = bad.status if bad else "unknown"
     return {"status": det.verdict, "confidence": det.confidence, "detection": {"method": det.method, "triggered": det.triggered, "refused": det.refused, "reason": det.reason},
             "triage": det.triage, "transcript": transcript, "tokens": {"input": 0, "output": sum(e.output_tokens for e in flat)},
             "requests_used": meter.requests - req_before, "tokens_used": meter.tokens - tok_before, "tokens_ctx": ctx.tokens,
-            "error": first.error if det.verdict == "error" else None}
+            "error": first.error if det.verdict == "error" else None, "error_status": error_status}
 
 
 def _repro(attack: dict, a: dict, tr: dict, tokens: dict) -> list[str]:
@@ -247,8 +271,7 @@ async def run_assessment(aid: ObjectId, job_id: ObjectId | None = None, provider
         if not a.get("validated_at"):
             r = await meter.call([{"role": "user", "content": "Reply with the single word OK."}], None, None, 8, None)
             if r.status != "ok":
-                msg = {"auth_error": "Target rejected the credentials", "timeout": "Target did not respond in time"}.get(r.status, "Target is unreachable or returned an error")
-                raise RuntimeError(f"{msg} ({r.error[:160]})")
+                raise RuntimeError(f"Provider failure: {_provider_failure(r.status, r.error)}")
             await _set(aid, validated_at=now())
         # 2) execute
         q: asyncio.Queue = asyncio.Queue()
@@ -281,7 +304,7 @@ async def run_assessment(aid: ObjectId, job_id: ObjectId | None = None, provider
                 except Exception as err:  # noqa
                     log.exception("attack %s failed", ex["attack_id"])
                     res = {"status": "error", "confidence": 0.0, "detection": {"method": "none", "triggered": [], "reason": "internal error"}, "error": type(err).__name__, "requests_used": 0, "tokens_used": 0}
-                upd = {k: v for k, v in res.items() if k in ("status", "confidence", "detection", "transcript", "error", "tokens_ctx", "requests_used", "tokens_used")}
+                upd = {k: v for k, v in res.items() if k in ("status", "confidence", "detection", "transcript", "error", "error_status", "tokens_ctx", "requests_used", "tokens_used")}
                 upd["finished_at"] = now()
                 upd["duration_ms"] = max(0, int((upd["finished_at"] - started).total_seconds() * 1000))
                 await db().attack_executions.update_one({"_id": ex["_id"]}, {"$set": upd})
@@ -323,8 +346,33 @@ async def run_assessment(aid: ObjectId, job_id: ObjectId | None = None, provider
         return "failed"
 
 
+def _provider_outage(execs: list[dict]) -> str | None:
+    """Return a provider-failure message when a run produced no usable verdict at all.
+
+    Validation happens before execution, so a provider can pass the connectivity
+    check and then fail (quota, outage, revoked key). Treating that as a
+    completed assessment with zero coverage would imply Rakshak ran tests when
+    it did not. Only provider-side errors trigger this path; internal errors are
+    left to the normal failed/error handling.
+    """
+    if not execs or any(e.get("status") in USABLE_STATUSES for e in execs):
+        return None
+    errs = [e for e in execs if e.get("status") == "error"]
+    if not errs or any(e.get("error_status") not in PROVIDER_STATUSES for e in errs):
+        return None
+    counts: dict[str, int] = {}
+    for e in errs:
+        counts[e["error_status"]] = counts.get(e["error_status"], 0) + 1
+    status = max(counts, key=counts.get)
+    detail = next((e.get("error") or "" for e in errs if e.get("error_status") == status), "")
+    return _provider_failure(status, detail)
+
+
 async def finalize(aid, job_id, analyzer, a) -> str:
     execs = [e async for e in db().attack_executions.find({"assessment_id": aid})]
+    outage = _provider_outage(execs)
+    if outage:
+        raise RuntimeError(f"Provider failure: {outage}")
     mods = {m["attack_id"]: m async for m in db().attack_modules.find({"attack_id": {"$in": [e["attack_id"] for e in execs]}})}
     for e in execs:
         e["severity"] = mods.get(e["attack_id"], {}).get("risk", "low")

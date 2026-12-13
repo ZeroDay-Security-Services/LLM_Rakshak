@@ -17,8 +17,7 @@ async def test_cross_tenant_isolation_and_idor(app, llm_url):
     a = await make_user(app, "ta@example.com")
     b = await make_user(app, "tb@example.com")
     m = await setup_target(a, llm_url)
-    asm = await a.post("/api/assessments", json={"name": "A1", "model_config_id": m["id"], "preset": "quick", "limits": {"max_requests": 60},
-                                                  "authorization": {"confirmed": True, "statement": "I own this test endpoint and authorise testing.", "endpoint_owner_confirmed": True}})
+    asm = await a.post("/api/assessments", json={"name": "A1", "model_config_id": m["id"], "preset": "quick", "limits": {"max_requests": 60}})
     assert asm.status_code == 201, asm.text
     aid = asm.json()["id"]
     # B cannot see/touch anything of A: identical 404 as for non-existent ids
@@ -30,7 +29,7 @@ async def test_cross_tenant_isolation_and_idor(app, llm_url):
         assert (await getattr(b, method)(path)).status_code == 404, path
     assert (await b.get("/api/assessments")).json()["total"] == 0 and (await b.get("/api/models")).json()["total"] == 0
     # B cannot build an assessment on A's model, nor read A's credential
-    r = await b.post("/api/assessments", json={"name": "x", "model_config_id": m["id"], "preset": "quick", "authorization": {"confirmed": True, "statement": "I own this test endpoint and authorise testing.", "endpoint_owner_confirmed": True}})
+    r = await b.post("/api/assessments", json={"name": "x", "model_config_id": m["id"], "preset": "quick"})
     assert r.status_code == 404
     assert (await b.get("/api/credentials")).json() == {}
     # NoSQL operator injection is rejected by typing

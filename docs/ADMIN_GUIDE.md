@@ -2,7 +2,7 @@
 
 Administration is split into platform roles and organization roles. Platform admins operate the service; organization owners/admins manage their own workspace. The API enforces both.
 
-The account in `LLMGUARD_ADMIN_EMAIL` (default `founder.zeroday@gmail.com`) is the designated platform owner. It is promoted to `super_admin` on registration and repaired to that role at startup. The admin UI cannot demote or suspend it.
+The account in `LLMGUARD_ADMIN_EMAIL` (default `founder.zeroday@gmail.com`) is the designated platform owner. It is provisioned with the CLI, never through public registration, and repaired to `super_admin` at startup only when the account is verified. The admin UI cannot demote or suspend it.
 
 ## Roles and permissions
 
@@ -10,11 +10,11 @@ The account in `LLMGUARD_ADMIN_EMAIL` (default `founder.zeroday@gmail.com`) is t
 |---|---|
 | `viewer` | Read-only workspace access |
 | `user` | Assessments, findings, reports, credentials/models, org read |
-| `researcher` | User + custom attacks, imports |
+| `researcher` | User-level assessment access |
 | `admin` | Researcher + admin panel, user administration, audit read |
-| `super_admin` | Admin + platform config, role changes, billing administration |
+| `super_admin` | Admin + platform config, role changes, member-seat limits |
 
-Organization roles (`owner`, `admin`, `member`, `viewer`) are separate. `org:manage` is granted to owners/admins. Organization viewers lose every write/manage/import permission.
+Organization roles (`owner`, `admin`, `member`, `viewer`) are separate. `org:manage` is granted to owners/admins. Organization viewers lose every write/manage permission.
 
 ## Admin panel
 
@@ -22,7 +22,7 @@ The `(admin)` routes are visible to users with `admin:access`. Hiding a route in
 
 ### Overview and analytics
 
-- **Overview** (`/admin`): platform counts, recent activity, plan distribution.
+- **Overview** (`/admin`): platform counts, recent activity, seat usage.
 - **Analytics** (`/admin/analytics`): assessment/finding trends, severity and category breakdowns.
 - **Assessments** (`/admin/assessments`): cross-tenant view for support and abuse investigation.
 - **Health** (`/admin/health`): MongoDB, Redis, worker/service status and configuration checks.
@@ -31,7 +31,7 @@ Health is a diagnostic aid. Use external uptime and error monitoring in producti
 
 ### Users
 
-`/admin/users` supports search, detail, activation/suspension and role changes. `PUT /api/admin/users/{uid}/plan` changes the organization plan.
+`/admin/users` supports search, detail, activation/suspension, role changes and the workspace member-seat limit. `PUT /api/admin/users/{uid}/seats` sets that limit.
 
 Guidelines:
 
@@ -46,7 +46,7 @@ Guidelines:
 `/admin/config` controls:
 
 - registration open/closed;
-- maintenance mode (unauthenticated paths: health, auth, admin, docs, billing webhooks);
+- maintenance mode (unauthenticated paths: health, auth, admin, docs);
 - global announcements;
 - supported provider configuration exposed to users.
 
@@ -78,15 +78,11 @@ The page keeps delivery and read counts for every send. Sends, audience and reci
 
 `/admin/config` also retains a global announcement control. It is a light wrapper over the same in-app notification channel for a single platform-wide message.
 
-## Plans and entitlements
+## Seats and limits
 
-| Plan | Assessments/month | Max requests | Tiers | Reports | Members | Concurrent | AI analysis | Custom attacks |
-|---|---|---|---|---|---|---|---|---|
-| Free | 5 | 120 | Basic | HTML/JSON | 1 | 1 | No | No |
-| Researcher | 60 | 1,000 | Basic/Advanced | HTML/PDF/JSON/CSV | 1 | 3 | Yes | Yes |
-| Enterprise | 1,000 | 5,000 | Basic/Advanced | HTML/PDF/JSON/CSV | 200 | 10 | Yes | Yes |
+Workspaces are no longer sold as feature tiers. Each organization stores a numeric `seat_limit`; the backend enforces it when members are invited or accept an invitation. Per-run request/token budgets, the platform-wide concurrent-job limit and the `assessment:write` permission are enforced independently of seat count.
 
-Entitlements are enforced by the backend. Changing a plan in the database without the admin workflow is unsupported and may leave inconsistent usage records.
+Changing `seat_limit` in the database without the admin workflow is unsupported and may leave member state inconsistent.
 
 ## Provider operations
 
@@ -99,10 +95,10 @@ Entitlements are enforced by the backend. Changing a plan in the database withou
 ## Assessment operations
 
 - Stale jobs: check `heartbeat_at` and worker health, then resume from the assessment page. There is no automatic sweeper.
-- Queue backlog: add workers, but keep provider quotas and per-plan concurrency in mind.
+- Queue backlog: add workers, but keep provider quotas and platform concurrency in mind.
 - Cancelled/failed assessments can still produce reports with the evidence recorded before the stop.
 - Deleting an assessment removes its findings/executions; export the report first.
-- Never run an assessment against a target without a recorded authorisation. Suspicious targets should be blocked and investigated.
+- Block suspicious targets at the network/application layer; the scanner does not require a recorded consent statement.
 
 ## Incident response
 

@@ -38,7 +38,7 @@ try:
     db = pymongo.MongoClient()["llmguard_stack"]; db.users.update_one({"email": "ui@example.com"}, {"$set": {"email_verified": True}})
     r = c.post("/api/auth/login", json={"email": "ui@example.com", "password": pw}); assert r.status_code == 200, r.text
     assert {"lg_access", "lg_refresh", "lg_csrf"} <= set(c.cookies.keys()), "cookies through proxy"
-    me = c.get("/api/auth/me"); assert me.status_code == 200 and me.json()["user"]["email"] == "ui@example.com" and me.json()["plan"]["name"] == "free"
+    me = c.get("/api/auth/me"); assert me.status_code == 200 and me.json()["user"]["email"] == "ui@example.com" and me.json()["seats"]["limit"] == 1
     assert c.post("/api/auth/logout-all").status_code == 403, "CSRF enforced through proxy"
     t = c.cookies.get("lg_csrf"); assert c.post("/api/models", json={}, headers={"X-CSRF-Token": t}).status_code == 422
     assert c.post("/api/auth/mfa/setup", headers={"X-CSRF-Token": t}).status_code == 404, "MFA endpoints removed"

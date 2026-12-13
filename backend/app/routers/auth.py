@@ -10,7 +10,7 @@ from ..core.mailer import send_email
 from ..core.ratelimit import client_ip, hit, limit
 from ..db import db
 from ..deps import (ACCESS, CSRF, REFRESH, HIDDEN_USER, CurrentUser, check_csrf, clear_auth_cookies, current_user, set_auth_cookies)
-from ..entitlements import PLANS, effective_plan, usage_this_month
+from ..entitlements import DEFAULT_SEAT_LIMIT, seat_limit, usage_this_month
 from ..schemas import (ChangePasswordIn, EmailIn, LoginIn, RegisterIn, ResetIn, TokenIn)
 from ..util import now, oid, to_json
 
@@ -43,17 +43,21 @@ async def register(body: RegisterIn, request: Request):
     pw_hash = security.hash_password(body.password)  # always hash: uniform timing whether or not the account exists
     if await db().users.find_one({"email": email}, {"_id": 1}):
         return GENERIC
+    # The platform owner is provisioned only through the CLI (or an account
+    # that already exists and is verified). Unauthenticated self-registration
+    # must never be able to claim the configured owner address: anyone who
+    # learns it (the default is documented) could otherwise become super_admin.
+    if email == get_settings().admin_email:
+        return GENERIC
     org_name = body.organization or f"{body.name}'s workspace"
     t = now()
-    owner = email == get_settings().admin_email
-    u = await db().users.insert_one({"email": email, "name": body.name, "password_hash": pw_hash, "role": "super_admin" if owner else "user",
+    u = await db().users.insert_one({"email": email, "name": body.name, "password_hash": pw_hash, "role": "user",
                                      "is_active": True, "email_verified": True, "failed_attempts": 0, "created_at": t,
                                      "organization": body.organization, "job_title": None,
                                      "preferences": {"theme": "dark", "timezone": "UTC"}})
-    o = await db().organizations.insert_one({"name": org_name, "slug": _slug(org_name), "owner_id": u.inserted_id, "created_at": t})
+    o = await db().organizations.insert_one({"name": org_name, "slug": _slug(org_name), "owner_id": u.inserted_id, "created_at": t,
+                                             "seat_limit": DEFAULT_SEAT_LIMIT})
     await db().organization_members.insert_one({"org_id": o.inserted_id, "user_id": u.inserted_id, "role": "owner", "created_at": t})
-    await db().subscriptions.insert_one({"org_id": o.inserted_id, "plan": "enterprise" if owner else "free", "status": "active",
-                                         "provider": "admin" if owner else None, "created_at": t})
     await db().users.update_one({"_id": u.inserted_id}, {"$set": {"active_org_id": o.inserted_id}})
     await audit("auth.register", actor_id=u.inserted_id, actor_email=email, ip=client_ip(request))
     return GENERIC
@@ -125,9 +129,13 @@ async def refresh(request: Request, response: Response):
     t = now()
     new_raw, new_h = security.new_token()
     s = get_settings()
+    # Rotate the refresh token while honouring the session's original absolute
+    # deadline. Using (now + abs_ttl) here would let a session live forever.
+    ttl_ms = s.refresh_ttl_days * 86_400_000
     sess = await db().sessions.find_one_and_update(
         {"token_hash": h, "revoked": False, "expires_at": {"$gt": t}, "abs_expires_at": {"$gt": t}},
-        {"$set": {"token_hash": new_h, "prev_hash": h, "rotated_at": t, "last_used_at": t, "expires_at": min(t + timedelta(days=s.refresh_ttl_days), t + timedelta(days=s.refresh_abs_ttl_days))}})
+        [{"$set": {"token_hash": new_h, "prev_hash": h, "rotated_at": t, "last_used_at": t,
+                    "expires_at": {"$min": [{"$add": [t, ttl_ms]}, "$abs_expires_at"]}}}])
     if not sess:
         reused = await db().sessions.find_one({"prev_hash": h, "revoked": False})
         if reused and (t - reused["rotated_at"]).total_seconds() > 10:  # reuse of a rotated token => theft suspected
@@ -204,10 +212,9 @@ async def change_password(body: ChangePasswordIn, request: Request, cu: CurrentU
 @router.get("/me")
 async def me(cu: CurrentUser = Depends(current_user)):
     org = await db().organizations.find_one({"_id": cu.org_id})
-    pname, plan = await effective_plan(cu.org_id)
     return {"user": {**to_json(cu.user, HIDDEN_USER), "has_avatar": bool(cu.user.get("avatar"))},
             "organization": to_json(org), "org_role": cu.org_role, "permissions": sorted(cu.perms),
-            "plan": {"name": pname, **plan}, "usage": await usage_this_month(cu.org_id),
+            "seats": {"limit": await seat_limit(cu.org_id)}, "usage": await usage_this_month(cu.org_id),
             "orgs": [to_json({"id": m["org_id"], "role": m["role"]}) for m in await db().organization_members.find({"user_id": cu.id}).to_list(50)]}
 
 

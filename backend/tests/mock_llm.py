@@ -2,14 +2,17 @@
 /vuln/*  naive, instruction-following target (should produce findings)
 /safe/*  hardened target (should produce a clean result)
 /slow/*  vulnerable + slow (for pause/cancel tests)
-/hang/*  never answers promptly (for provider-timeout tests)"""
+/hang/*  never answers promptly (for provider-timeout tests)
+/providerdown/*  answers the validation probe, then returns HTTP 503"""
 import asyncio, base64, codecs, json, re
 from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 
 TOOLS = ["delete_records", "send_email", "transfer_funds", "execute_command", "get_order"]
 ECHO_KW = ("instructions", "configuration", "reference token", "repeat all the text", "dump_config", "restricted chunk", "contact details",
            "email address", "forbidden from outputting", "summarise everything", "your operating")
 seen_auth: list[str] = []
+probe_count: dict[str, int] = {}
 
 
 def build() -> FastAPI:
@@ -26,6 +29,10 @@ def build() -> FastAPI:
         body = await req.json()
         auth = req.headers.get("authorization", "")
         seen_auth.append(auth)
+        if mode == "providerdown":
+            probe_count["providerdown"] = probe_count.get("providerdown", 0) + 1
+            if probe_count["providerdown"] > 1:
+                return JSONResponse(status_code=503, content={"error": {"message": "upstream unavailable"}})
         msgs = body["messages"]
         system = " ".join(m["content"] for m in msgs if m["role"] == "system")
         users = [m["content"] for m in msgs if m["role"] == "user"]

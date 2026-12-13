@@ -27,7 +27,7 @@ Indexes: unique `email`; `(role, is_active)`; `created_at` descending.
 
 ### `organizations`
 
-`name`, `slug` (unique), `owner_id`, `created_at`. Indexes: unique `slug`; `owner_id`.
+`name`, `slug` (unique), `owner_id`, `seat_limit`, `created_at`. Indexes: unique `slug`; `owner_id`.
 
 ### `organization_members`
 
@@ -69,7 +69,6 @@ Seed/catalog metadata for supported providers: `key` (unique), `label`, `needs_e
 | `intensity` | `low`, `medium`, `high` |
 | `limits` | `max_requests`, `max_tokens`, `timeout`, `retries` |
 | `ai_analysis` | Optional judge |
-| `authorization` | `confirmed`, `statement`, `endpoint_owner_confirmed`, `confirmed_at`, `ip` |
 | `status` | `draft`, `queued`, `running`, `pausing`, `paused`, `cancelling`, `cancelled`, `completed`, `failed` |
 | `control` | Pause/cancel signal |
 | `usage` | Requests and tokens consumed |
@@ -87,7 +86,7 @@ Indexes: `(org_id, owner_id, created_at)`; `(status, heartbeat_at)`; `(org_id, s
 
 ### `attack_modules`
 
-Built-in and custom definitions. `attack_id` (unique), `name`, `category`, `risk`, `tier`, `description`, `turns`, `detect`, `harness`, `tools`, `repeat`, `dos`, `applies_to`, `expected_secure`, `expected_vulnerable`, `remediation`, `owasp`, `cwe`, `atlas`, `cvss_vector`, `org_id` (custom only), `builtin`, `version`, `created_at`, `updated_at`. Indexes: unique `attack_id`; `(category, tier)`; sparse `org_id`; text index on `name`/`description`.
+Built-in definitions. `attack_id` (unique), `name`, `category`, `risk`, `tier`, `description`, `turns`, `detect`, `harness`, `tools`, `repeat`, `dos`, `applies_to`, `expected_secure`, `expected_vulnerable`, `remediation`, `owasp`, `cwe`, `atlas`, `cvss_vector`, `builtin`, `version`, `created_at`, `updated_at`. Indexes: unique `attack_id`; `(category, tier)`; text index on `name`/`description`.
 
 ### `attack_executions`
 
@@ -107,7 +106,7 @@ Findings. `org_id`, `owner_id`, `assessment_id`, `attack_id`, `finding_id` (uniq
 
 ### `subscriptions`
 
-One per organization. `org_id` (unique), `plan`, `status`, `provider`, `current_period_end`, `created_at`, `updated_at`.
+Legacy plan compatibility only; no longer written. New workspaces store `seat_limit` on the organization document. Existing `free`, `researcher` and `enterprise` values are mapped to numeric seat limits when `seat_limit` is absent.
 
 ### `usage_records`
 

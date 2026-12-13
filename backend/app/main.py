@@ -50,7 +50,7 @@ def create_app() -> FastAPI:
         rid = uuid.uuid4().hex[:12]
         t = time.monotonic()
         p = request.url.path
-        if p.startswith("/api") and not p.startswith(("/api/auth", "/api/admin", "/api/health", "/api/docs", "/api/openapi", "/api/billing/webhook")) and request.method != "OPTIONS":
+        if p.startswith("/api") and not p.startswith(("/api/auth", "/api/admin", "/api/health", "/api/docs", "/api/openapi")) and request.method != "OPTIONS":
             try:
                 if (await get_config())["maintenance_mode"]:
                     return JSONResponse({"detail": "ZeroDay's LLM Rakshak is in maintenance mode. Please try again shortly."}, status_code=503, headers={"Retry-After": "300"})
@@ -93,11 +93,10 @@ def create_app() -> FastAPI:
     @app.get("/api/public/status")
     async def public_status():
         c = await get_config()
-        return {"registration_open": c["registration_open"], "maintenance_mode": c["maintenance_mode"], "announcement": c["announcement"] if c["announcement"].get("active") else None,
-                "payments_enabled": get_settings().payments_enabled}
+        return {"registration_open": c["registration_open"], "maintenance_mode": c["maintenance_mode"], "announcement": c["announcement"] if c["announcement"].get("active") else None}
 
-    from .routers import admin, assessments, attacks, auth, billing, dashboard, notifications, orgs, reports, users, vulns
-    for r in (auth, users, attacks, assessments, vulns, reports, notifications, dashboard, orgs, billing, admin):
+    from .routers import admin, assessments, attacks, auth, dashboard, notifications, orgs, reports, users, vulns
+    for r in (auth, users, attacks, assessments, vulns, reports, notifications, dashboard, orgs, admin):
         app.include_router(r.router)
     return app
 

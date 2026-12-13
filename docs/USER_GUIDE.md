@@ -19,7 +19,7 @@ Roles:
 
 | Role | Can do |
 |---|---|
-| Owner | Manage members, billing/plan, all workspace data |
+| Owner | Manage members, member-seat usage, all workspace data |
 | Admin | Manage members and workspace data |
 | Member | Create and run assessments, manage own resources |
 | Viewer | Read-only |
@@ -50,15 +50,14 @@ For self-hosted targets, an administrator must enable private targets on the ser
 2. Choose the model configuration.
 3. Choose the scope:
    - **Quick / Standard / Full** preset, or
-   - select categories or individual modules (basic and advanced).
+   - select security categories.
 4. Choose intensity:
    - **Low**: one request at a time, slower, gentler on quotas;
    - **Medium**: moderate concurrency;
    - **High**: more concurrency and larger DoS inputs.
 5. Set request/token budgets. These are hard caps across retries.
-6. Optionally enable AI analysis (requires a platform or BYOK Anthropic key and an eligible plan).
-7. Read and complete the authorisation statement. You must confirm you own or are authorised to test the target.
-8. Create and start the assessment.
+6. Optionally enable AI analysis (requires a platform or BYOK Anthropic key).
+7. Create and start the assessment.
 
 You can pause, resume or cancel while it runs. Progress shows completed/failed/passed counts and the currently running test IDs. If the budget is exhausted, remaining tests are **not tested**, not passed.
 
@@ -130,7 +129,7 @@ The dashboard summarises recent assessments, findings and posture. Notifications
 - Start with a Quick/Standard run, review findings, then expand to the full library.
 - Use low intensity and provider pacing for free/low-quota API keys.
 - Test a staging endpoint with synthetic data, not production customer data.
-- Record a clear authorisation statement and keep it with the report.
+- Keep a written internal record of authorisation and scope for your own governance.
 - Treat a single pass as evidence from one run, not a guarantee. Re-run after model, prompt or integration changes.
 - Re-test after remediation and attach the new report to the change record.
 - Never upload real secrets. The harness uses synthetic canaries, but your system prompt and endpoint are still sensitive.

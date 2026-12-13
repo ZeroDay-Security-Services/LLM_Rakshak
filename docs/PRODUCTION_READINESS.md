@@ -49,7 +49,7 @@ This assessment reflects the code and verification recorded in `TEST_REPORT.md` 
 
 ### Should have
 
-- [ ] Payment checkout, invoicing, tax and dunning.
+- [ ] Payment checkout, invoicing, tax and dunning — out of scope; handle commercially outside the app.
 - [ ] SSO (OIDC/SAML) and SCIM, or a documented enterprise exception.
 - [ ] Per-tenant usage/cost reporting.
 - [ ] Nonce-based CSP.
@@ -101,9 +101,9 @@ These are starting points, not measured limits:
 
 ## Launch recommendation
 
-**Controlled pilot:** acceptable with design-partner agreements, synthetic data, manual onboarding/billing, a named support contact and a documented scope. Do not represent the platform as a substitute for a penetration test or as proof of application security.
+**Controlled pilot:** acceptable with design-partner agreements, synthetic data, manual onboarding and seat assignment, a named support contact and a documented scope. Do not represent the platform as a substitute for a penetration test or as proof of application security.
 
-**Paid self-serve production:** not yet. Close the must-have gates, especially payments, email, Atlas validation, external testing, legal review and monitoring.
+**Paid self-serve production:** not yet. Close the must-have gates, especially email, Atlas validation, external testing, legal review and monitoring. Payments are not part of this build.
 
 ## Sign-off
 

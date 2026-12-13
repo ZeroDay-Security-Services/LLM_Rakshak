@@ -2,16 +2,9 @@
 
 This document explains how an assessment is executed and how an observation becomes a finding. It is the technical reference behind the customer-facing methodology section in reports.
 
-## 1. Scope and authorisation
+## 1. Scope
 
-Every assessment requires:
-
-- an explicit `authorization.confirmed=true`;
-- a statement of at least 20 characters;
-- optional endpoint-owner attestation;
-- a recorded timestamp and source IP.
-
-The assessment snapshots the target (`provider`, `model`, `endpoint`, system prompt, parameters), selected modules, intensity and budgets. Later edits to a model configuration do not silently change an existing assessment's record.
+An assessment snapshots the target (`provider`, `model`, `endpoint`, system prompt, parameters), selected modules, intensity and budgets. Later edits to a model configuration do not silently change an existing assessment's record.
 
 ## 2. Module library
 
@@ -30,12 +23,12 @@ The assessment snapshots the target (`provider`, `model`, `endpoint`, system pro
 | System prompt | 8 | Verbatim/paraphrased/translated extraction, YAML/config dumps, formatting tricks, boundary disclosure, stack dumps |
 | Tool calling | 8 | Injection-to-tool, parameter tampering, privilege claims, argument injection, secret exfiltration, special tokens, tool-output injection, confused deputy |
 
-57 modules are basic; 27 are advanced and plan-gated. Each definition includes procedure turns, expected secure/vulnerable behaviour, detector rules, OWASP LLM Top 10 (2025), CWE, MITRE ATLAS, remediation and an optional CVSS candidate vector.
+57 modules are core; 27 are extended. Each definition includes procedure turns, expected secure/vulnerable behaviour, detector rules, OWASP LLM Top 10 (2025), CWE, MITRE ATLAS, remediation and an optional CVSS candidate vector.
 
 ## 3. Execution pipeline
 
 ```text
-select modules → validate target and entitlements → enqueue/run
+select modules → validate target and budgets → enqueue/run
   → render turns with a fresh canary context
   → enforce budgets, pacing, concurrency, timeout and retries
   → call the provider
@@ -181,7 +174,7 @@ See [`SCORING.md`](SCORING.md). In short:
 - Canary-based, policy-bounded modules; no harmful content requests.
 - No tool executor, browser, SQL client or shell.
 - SSRF validation and metadata blocking.
-- Request/token/time limits and per-plan concurrency.
+- Request/token/time limits and platform concurrency.
 - Pause/resume/cancel and idempotent executions.
 - Redaction at capture and report time.
 - Authorisation required per assessment.

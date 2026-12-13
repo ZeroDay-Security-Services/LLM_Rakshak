@@ -113,16 +113,9 @@ Example model:
 | Method | Path | Permission |
 |---|---|---|
 | GET | `/categories` | `attack:read` |
-| GET | `/` | `attack:read`; filters: category, tier, risk, q, page/size |
-| GET | `/export` | `attack:read` |
-| POST | `/` | `attack:write` (custom attacks; Researcher+) |
-| POST | `/import` | `attack:import` |
-| PUT | `/{attack_id}` | `attack:write` (custom only) |
-| DELETE | `/{attack_id}` | `attack:write` (custom only) |
-| GET | `/{attack_id}` | `attack:read` |
-| GET | `/{attack_id}/history` | `attack:read` |
+| GET | `/` | `attack:read`; filters: category, q, page/size |
 
-Built-in definitions cannot be modified or deleted. Advanced modules are plan-gated.
+The API is read-only and returns names, IDs, categories and risk only. Payloads, detector rules and custom-attack management are not exposed.
 
 ### Assessments — `/api/assessments`
 
@@ -156,11 +149,6 @@ Create example:
   "intensity": "medium",
   "limits": {"max_requests": 150, "max_tokens": 200000, "timeout": 45, "retries": 2},
   "ai_analysis": false,
-  "authorization": {
-    "confirmed": true,
-    "statement": "I own this endpoint and authorise canary-based security testing.",
-    "endpoint_owner_confirmed": true
-  },
   "notes": "Pre-release assessment."
 }
 ```
@@ -192,7 +180,7 @@ Findings carry redacted evidence, detection metadata, classification, CVSS eligi
 | GET | `/reports/{rid}/download?inline=0` | `report:read`; tenant-scoped |
 | DELETE | `/reports/{rid}` | `report:write` |
 
-Plan formats: Free = HTML/JSON; Researcher and Enterprise = HTML/PDF/JSON/CSV. Reports are available when the assessment is completed, cancelled, failed or paused. Generated reports record version, size, SHA-256, manifest hash, finding count and recalculated score.
+Every workspace can generate HTML, PDF, JSON and CSV reports. Reports are available when the assessment is completed, cancelled, failed or paused. Generated reports record version, size, SHA-256, manifest hash, finding count and recalculated score.
 
 ### Dashboard and notifications
 
@@ -204,31 +192,19 @@ Plan formats: Free = HTML/JSON; Researcher and Enterprise = HTML/PDF/JSON/CSV. R
 | POST | `/notifications/{nid}/read` | `notification:read` |
 | POST | `/notifications/read-all` | `notification:read` |
 
-### Billing — `/api/billing`
-
-| Method | Path | Notes |
-|---|---|---|
-| GET | `/plans` | Public plan catalog |
-| GET | `/subscription` | Current org plan/usage |
-| POST | `/checkout` | Returns `501` until a payment adapter is configured |
-| POST | `/webhook/stripe` | HMAC + timestamp verification |
-| POST | `/webhook/razorpay` | Signature verification |
-
-Entitlements change only through a verified webhook or an admin action.
-
 ### Admin — `/api/admin`
 
-Requires `admin:access`; specific routes require `admin:users`, `admin:read`, `audit:read`, `admin:config`, `admin:roles` or `admin:billing`.
+Requires `admin:access`; specific routes require `admin:users`, `admin:read`, `audit:read`, `admin:config`, `admin:roles` or `admin:seats`.
 
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/stats` | Platform totals |
-| GET | `/analytics` | Time series and plan/category breakdowns |
+| GET | `/analytics` | Time series and category breakdowns |
 | GET | `/health` | Mongo/Redis/worker/service status |
 | GET | `/users` | Search users |
 | GET | `/users/{uid}` | User detail |
 | PATCH | `/users/{uid}` | Activate/suspend, role changes |
-| PUT | `/users/{uid}/plan` | Set org plan |
+| PUT | `/users/{uid}/seats` | Set the workspace member-seat limit |
 | GET | `/assessments` | Cross-tenant assessment view |
 | GET/PUT | `/settings` | Registration, maintenance, announcements |
 | POST | `/announcements` | Publish an announcement |

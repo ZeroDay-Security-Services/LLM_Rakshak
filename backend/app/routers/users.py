@@ -10,12 +10,11 @@ from ..core.ssrf import SSRFError, resolve_and_validate, safe_request
 from ..db import db
 from ..deps import HIDDEN_USER, CurrentUser, current_user, require, scope
 from ..engine.providers import build_provider
-from ..schemas import Authorization, CredentialIn, ModelIn, PreferencesIn, ProfileIn, Provider
+from ..schemas import CredentialIn, ModelIn, PreferencesIn, ProfileIn, Provider
 from ..util import now, oid, paginate, to_json
 
 router = APIRouter(prefix="/api", tags=["settings"])
 HOSTED = {"anthropic", "openai", "gemini", "huggingface", "groq"}
-LOCAL_ENDPOINT_PROVIDERS = {"custom", "openai_compatible", "ollama", "vllm"}
 # The web tier proxies /api/* to this service and resets connections after ~30 s.
 # Keep the synchronous connection test comfortably below that so the browser
 # receives a structured timeout instead of a proxy-generated server error.
@@ -126,7 +125,7 @@ async def providers(cu: CurrentUser = Depends(current_user)):
     return [to_json(p, {"_id"}) | {"enabled": p["key"] in cfg["enabled_providers"]} async for p in db().llm_providers.find({})]
 
 
-async def _validate_model(body: ModelIn) -> dict:
+async def _validate_model(body: ModelIn, cu: CurrentUser) -> dict:
     cfg = await get_config()
     if body.provider not in cfg["enabled_providers"]:
         raise HTTPException(400, "This provider is disabled by the administrator")
@@ -137,7 +136,9 @@ async def _validate_model(body: ModelIn) -> dict:
     else:
         ep = body.endpoint
         if not ep:
-            c = await db().api_credentials.find_one({"provider": doc["credential_provider"]})
+            # Scope the lookup to the caller: a credential row belongs to one
+            # owner, and reading another tenant's row would leak its endpoint.
+            c = await db().api_credentials.find_one({"owner_id": cu.id, "provider": doc["credential_provider"]})
             ep = (c or {}).get("endpoint")
         if not ep:
             raise HTTPException(422, "An endpoint URL is required for this provider")
@@ -152,7 +153,7 @@ async def _validate_model(body: ModelIn) -> dict:
 
 @router.post("/models", status_code=201)
 async def create_model(body: ModelIn, request: Request, cu: CurrentUser = Depends(require("model:write"))):
-    doc = await _validate_model(body)
+    doc = await _validate_model(body, cu)
     doc.update(org_id=cu.org_id, owner_id=cu.id, created_at=now(), updated_at=now())
     r = await db().model_configurations.insert_one(doc)
     await audit("model.created", actor_id=cu.id, target=str(r.inserted_id), ip=client_ip(request))
@@ -179,45 +180,10 @@ async def get_model(mid: str, cu: CurrentUser = Depends(require("model:read"))):
 @router.put("/models/{mid}")
 async def update_model(mid: str, body: ModelIn, cu: CurrentUser = Depends(require("model:write"))):
     m = await _own_model(mid, cu)
-    doc = await _validate_model(body)
+    doc = await _validate_model(body, cu)
     doc["updated_at"] = now()
-    changed = (m.get("provider"), m.get("model"), m.get("endpoint")) != (doc.get("provider"), doc.get("model"), doc.get("endpoint"))
-    upd: dict = {"$set": doc}
-    if changed:  # saved target authorization is bound to the exact target
-        upd["$unset"] = {k: "" for k in ("authorization_statement", "authorized_at", "authorized_by", "target_owner_confirmed")}
-    await db().model_configurations.update_one({"_id": m["_id"]}, upd)
+    await db().model_configurations.update_one({"_id": m["_id"]}, {"$set": doc})
     return to_json(await db().model_configurations.find_one({"_id": m["_id"]}))
-
-
-@router.put("/models/{mid}/authorization", dependencies=[limit("model-authorize", 30, 3600)])
-async def authorize_model(mid: str, body: Authorization, request: Request, cu: CurrentUser = Depends(require("model:write"))):
-    """Record the operator's authorisation to test this exact target.
-
-    One-click scans reuse this record. Changing the provider, model or endpoint
-    clears it, so a saved consent can never silently apply to a different target.
-    """
-    m = await _own_model(mid, cu)
-    if not body.confirmed:
-        raise HTTPException(422, "Confirm that you own or are authorised to test this target")
-    if m["provider"] in LOCAL_ENDPOINT_PROVIDERS and not body.endpoint_owner_confirmed:
-        raise HTTPException(422, "Confirm that you own or are authorised to test this custom endpoint")
-    t = now()
-    await db().model_configurations.update_one({"_id": m["_id"]}, {"$set": {
-        "authorization_statement": body.statement.strip(), "authorized_at": t, "authorized_by": cu.id,
-        "target_owner_confirmed": body.endpoint_owner_confirmed,
-    }})
-    await audit("model.authorized", actor_id=cu.id, target=str(m["_id"]), ip=client_ip(request),
-                meta={"provider": m["provider"], "endpoint_owner_confirmed": body.endpoint_owner_confirmed})
-    return {"authorized": True, "authorization_statement": body.statement.strip(), "authorized_at": to_json(t)}
-
-
-@router.delete("/models/{mid}/authorization")
-async def revoke_model_authorization(mid: str, request: Request, cu: CurrentUser = Depends(require("model:write"))):
-    m = await _own_model(mid, cu)
-    await db().model_configurations.update_one({"_id": m["_id"]}, {"$unset": {k: "" for k in (
-        "authorization_statement", "authorized_at", "authorized_by", "target_owner_confirmed")}})
-    await audit("model.authorization_revoked", actor_id=cu.id, target=str(m["_id"]), ip=client_ip(request))
-    return {"authorized": False}
 
 
 @router.delete("/models/{mid}")

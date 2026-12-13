@@ -2,6 +2,8 @@
 
 This document is an honest assessment of what can be sold today, what is still a template, and what must be completed before a commercial launch. It is not a substitute for legal, finance or independent security review.
 
+> **Current scope:** billing, checkout and subscription plans have been removed from the product. Workspaces use a numeric member-seat limit assigned by an administrator; commercial packaging is handled outside the application. Pricing/plan content below is retained only as historical commercial analysis.
+
 ## Product position
 
 **ZeroDay's LLM Rakshak** is a multi-tenant LLM security assessment platform for teams deploying chatbots, RAG assistants, agents and tool-calling applications. It differentiates on evidence-aware reporting: it distinguishes confirmed model/API findings from unsafe behaviour and from potential vulnerabilities that depend on an untested integration.
@@ -24,16 +26,16 @@ Target buyers:
 | Evidence-aware classification, confidence and CVSS gating | Implemented with regression tests |
 | HTML/PDF/JSON/CSV reports with logo, evidence, hashes and reconciliation | Implemented and visually checked |
 | Multi-tenancy, RBAC, sessions, MFA, CSRF, SSRF controls | Implemented and tested |
-| Plans/entitlements and usage quotas | Implemented and enforced server-side |
+| Member-seat limits and per-run budgets | Implemented and enforced server-side |
 | Admin panel, audit chain, health, announcements | Implemented |
-| Billing webhook verification | Implemented and tested |
+| Billing/payments | Not included by design |
 | Public marketing site, auth pages, app shell, responsive layouts | Implemented and browser-verified |
 
 ## What is not ready for a paid launch
 
 | Gap | Impact | Required action |
 |---|---|---|
-| Payment checkout returns `501` | Customers cannot self-serve payment | Integrate Stripe/Razorpay checkout/session creation, test end to end, reconcile webhooks and refunds |
+| No billing/payment integration by design | Self-service payment is out of scope | Use direct contracts and assign seats administratively |
 | SMTP not configured by default | Users cannot verify/reset without admin help | Configure a transactional provider, sender domain, SPF/DKIM/DMARC, bounce handling |
 | MongoDB Atlas not exercised | Production database behaviour unverified | Staging run on Atlas, network/role/TLS/backup tests |
 | No independent penetration test | Security claims are self-assessed | Commission an external test; remediate and publish a summary |
@@ -42,7 +44,7 @@ Target buyers:
 | Privacy/Terms are templates | Legal exposure | Counsel review, DPA, subprocessor list, retention policy |
 | No SLA/support process | Commercial commitments undefined | Define support tiers, response times, escalation and status page |
 | No native SSO/SCIM | Enterprise procurement blocker for some buyers | Add OIDC/SAML and SCIM, or document a roadmap |
-| No billing self-service/invoices | Finance operations manual | Add invoices, tax handling, dunning, plan changes |
+| No billing self-service/invoices | Finance operations manual | Managed externally; not a product gap for direct sales |
 | No data-region choice | Residency requirements | Offer region-pinned deployment or document constraints |
 | No agentic integration testing | Tool/RAG findings remain potential | Build customer-side integration harness or professional services |
 | Provider cost model not exposed | Customers cannot forecast spend | Add token/request usage reporting and optional cost estimates |
@@ -50,24 +52,18 @@ Target buyers:
 
 ## Packaging recommendation
 
-| Package | Contents | Notes |
-|---|---|---|
-| Free | 5 assessments/month, 120 requests, basic modules, HTML/JSON | Acquisition and evaluation |
-| Researcher ($29/month) | 60 assessments, advanced modules, 1,000 requests, all report formats, custom attacks, AI analysis | Individual consultants |
-| Enterprise (quote) | 1,000 assessments, 5,000 requests, 200 members, 10 concurrent, admin/audit, support | Team/agency deployment |
-
-Do not advertise "unlimited" testing. Provider costs and quotas are real. Keep request/token budgets and provider pacing visible.
+No plan catalog is enforced in this build. Assign a numeric `seat_limit` per workspace and handle pricing, invoicing and contracts outside the application. Do not advertise "unlimited" testing: provider costs and quotas are real, so keep request/token budgets and provider pacing visible.
 
 ## Launch checklist
 
 ### Product
 
 - [x] Branding, logo and user-visible copy
-- [x] 84-module library and plan gating
+- [x] 84-module library and preset coverage
 - [x] Evidence-aware findings and reports
 - [x] Tenant isolation, RBAC, sessions, MFA
 - [x] Admin and audit
-- [ ] Payment checkout and reconciliation
+- [x] Payment/checkout intentionally out of scope
 - [ ] Email delivery and deliverability
 - [ ] SSO/SCIM decision (build or document)
 - [ ] Retention/deletion automation
@@ -85,7 +81,7 @@ Do not advertise "unlimited" testing. Provider costs and quotas are real. Keep r
 
 ### Go-to-market
 
-- [ ] Pricing page matches enforced entitlements
+- [x] Commercial packaging handled outside the app (seat limits only)
 - [ ] Demo workspace with synthetic targets
 - [ ] Sample report approved for external use
 - [ ] Sales deck and security questionnaire answers

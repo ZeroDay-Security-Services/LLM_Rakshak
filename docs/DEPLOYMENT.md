@@ -94,7 +94,7 @@ Next.js bakes rewrites at **build** time. Rebuild the frontend whenever `BACKEND
 ## 6. Scale
 
 - Web/API: stateless, scale horizontally. Use sticky sessions only if your load balancer cannot route cookie requests consistently; the API itself is stateless.
-- Workers: `docker compose up -d --scale worker=3`. Plan concurrency and `LLMGUARD_PROVIDER_MIN_INTERVAL` together.
+- Workers: `docker compose up -d --scale worker=3`. Tune platform concurrency and `LLMGUARD_PROVIDER_MIN_INTERVAL` together.
 - MongoDB: monitor connections, index usage and report collection size.
 - Redis: use persistence/HA if queued jobs must survive restarts. Rate limits degrade to fail-open if Redis is unavailable.
 
@@ -144,7 +144,7 @@ The admin health page is a convenience, not a substitute for external monitoring
 
 ## 12. Known production gaps
 
-- Payment checkout returns `501`; only webhook verification is implemented.
+- Payment checkout and billing are intentionally not included in this build.
 - SMTP is not configured by default.
 - No Celery beat sweeper; stale jobs require manual resume.
 - CSP allows inline scripts; tighten with nonces.

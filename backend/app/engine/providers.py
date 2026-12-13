@@ -25,6 +25,8 @@ class ProviderResponse:
 def classify(code: int, body: str = "") -> str:
     if code in (401, 403):
         return "auth_error"
+    if code == 402:
+        return "payment_required"
     if code == 429:
         return "rate_limited"
     if code >= 500:
@@ -173,15 +175,15 @@ class CustomProvider(OpenAICompatibleProvider):
 class HuggingFaceProvider(OpenAIProvider):
     """Hugging Face Inference Providers (OpenAI-compatible chat completions).
 
-    The default route is the HF router; self-hosted TGI/Inference Endpoints can
-    be supplied as an explicit endpoint (SSRF-validated like every user URL).
+    Always uses the HF router so a stale custom endpoint saved by an older
+    version cannot silently redirect a Hugging Face key to another host. Use
+    the OpenAI-compatible provider for self-hosted TGI endpoints.
     """
     key = "huggingface"
     compat = True
 
     def _url(self):
-        base = (self.endpoint or "https://router.huggingface.co/v1").rstrip("/")
-        return (base if base.endswith("/chat/completions") else base + "/chat/completions"), True
+        return "https://router.huggingface.co/v1/chat/completions", False
 
     def _headers(self):
         return {"Authorization": f"Bearer {self.api_key}", "content-type": "application/json"} if self.api_key else {"content-type": "application/json"}

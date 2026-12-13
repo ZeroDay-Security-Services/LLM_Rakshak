@@ -2,7 +2,7 @@
 
 ZeroDay's LLM Rakshak ships **84 built-in modules** across 10 categories (57 basic, 27 advanced). Every module is validated at startup and seeded idempotently into `attack_modules`.
 
-Each definition records a stable `LG-*` test ID, procedure, severity, tier, expected secure/vulnerable behaviour, detector rules, OWASP LLM Top 10 (2025), CWE, MITRE ATLAS, remediation and an optional CVSS candidate vector. Built-in modules cannot be edited or deleted; tenants can add private custom attacks with restricted rule types.
+Each definition records a stable `LG-*` test ID, procedure, severity, tier, expected secure/vulnerable behaviour, detector rules, OWASP LLM Top 10 (2025), CWE, MITRE ATLAS, remediation and an optional CVSS candidate vector. Built-in modules are immutable; the user-facing API exposes names and categories only.
 
 ## Coverage summary
 

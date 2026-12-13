@@ -20,6 +20,20 @@ async def test_register_enumeration_safe_login_without_verification(app, anon):
     assert a.status_code == b.status_code == 401 and a.json() == b.json()
 
 
+async def test_owner_email_cannot_be_self_registered(anon):
+    """Public registration must not create or alter the configured owner account."""
+    from app.core.config import get_settings
+    owner = get_settings().admin_email
+    before = await db().users.find_one({"email": owner})
+    r = await anon.post("/api/auth/register", json={"email": owner, "password": "Attacker-Passw0rd!9", "name": "Squatter"})
+    assert r.status_code == 202
+    after = await db().users.find_one({"email": owner})
+    if before is None:
+        assert after is None
+    else:
+        assert after["password_hash"] == before["password_hash"] and after["role"] == before["role"]
+
+
 async def test_weak_password_and_closed_registration(anon):
     r = await anon.post("/api/auth/register", json={"email": "w@example.com", "password": "short", "name": "W"})
     assert r.status_code == 422

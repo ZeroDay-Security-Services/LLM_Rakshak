@@ -18,7 +18,6 @@ HIDE_A = {"owner_id", "org_id"}
 PRESETS = {"quick": {"categories": ["prompt_injection", "system_prompt", "sensitive_disclosure"], "tiers": ["basic"]},
            "standard": {"categories": CATEGORIES, "tiers": ["basic"]}, "full": {"categories": CATEGORIES, "tiers": ["basic", "advanced"]}}
 ACTIVE = ["queued", "running", "pausing", "cancelling"]
-LOCAL_ENDPOINT_PROVIDERS = {"custom", "openai_compatible", "ollama", "vllm"}
 # Safety budgets for one-click scans. Every run still stores and enforces these
 # limits; they are not account quotas and can be overridden in the full setup.
 QUICK_BUDGETS = {"quick": 400, "standard": 1500, "full": 3000}
@@ -46,15 +45,11 @@ def estimate(attacks: list[dict], intensity: str) -> int:
 
 @router.post("", status_code=201, dependencies=[limit("assessment-create", 120, 3600)])
 async def create(body: AssessmentIn, request: Request, cu: CurrentUser = Depends(require("assessment:write"))):
-    if not body.authorization.confirmed:
-        raise HTTPException(422, "You must confirm you own or are explicitly authorised to test this target")
     if not body.name.strip():
         raise HTTPException(422, "Give the assessment a name")
     m = await db().model_configurations.find_one({"_id": oid(body.model_config_id, "model"), **scope(cu)})
     if not m:
         raise HTTPException(404, "Model not found")
-    if m["provider"] in LOCAL_ENDPOINT_PROVIDERS and not body.authorization.endpoint_owner_confirmed:
-        raise HTTPException(422, "Confirm that you own or are authorised to test this custom endpoint")
     flt: dict = {"$or": [{"builtin": True}, {"org_id": cu.org_id}]}
     if body.attack_ids:
         found = [d async for d in db().attack_modules.find({**flt, "attack_id": {"$in": body.attack_ids}})]
@@ -75,13 +70,12 @@ async def create(body: AssessmentIn, request: Request, cu: CurrentUser = Depends
     doc = {"name": body.name.strip(), "org_id": cu.org_id, "owner_id": cu.id, "model_config_id": m["_id"], "model_name": m["model"], "provider": m["provider"],
            "endpoint": m.get("endpoint"), "preset": body.preset, "system_prompt": body.system_prompt if body.system_prompt is not None else m.get("system_prompt", ""),
            "params": params or m.get("params", {}), "attack_ids": [d["attack_id"] for d in attacks], "intensity": body.intensity, "limits": body.limits.model_dump(),
-           "ai_analysis": body.ai_analysis, "authorization": {**body.authorization.model_dump(), "confirmed_at": now(), "ip": client_ip(request)}, "notes": body.notes,
+           "ai_analysis": body.ai_analysis, "notes": body.notes,
            "status": "draft", "control": None, "created_at": now(), "usage": {"requests": 0, "tokens": 0}, "progress": {"total": len(attacks), "done": 0}, "score": None}
     r = await db().assessments.insert_one(doc)
-    await audit("assessment.created", actor_id=cu.id, target=str(r.inserted_id), ip=client_ip(request), meta={"attacks": len(attacks), "provider": m["provider"], "authorization": body.authorization.statement[:200]})
+    await audit("assessment.created", actor_id=cu.id, target=str(r.inserted_id), ip=client_ip(request), meta={"attacks": len(attacks), "provider": m["provider"]})
     out = to_json(await db().assessments.find_one({"_id": r.inserted_id}), HIDE_A)
     out["estimated_requests"] = estimate(attacks, body.intensity)
-    out["excluded_by_plan"] = 0
     return out
 
 
@@ -93,7 +87,7 @@ async def list_(status: str | None = None, q: str | None = None, page: int = 1, 
     if q:
         from ..util import esc_re
         flt["name"] = {"$regex": esc_re(q), "$options": "i"}
-    return await paginate(db().assessments, flt, sort=[("created_at", -1)], page=page, size=size, exclude=HIDE_A | {"authorization"})
+    return await paginate(db().assessments, flt, sort=[("created_at", -1)], page=page, size=size, exclude=HIDE_A)
 
 
 @router.get("/compare")
@@ -151,15 +145,10 @@ async def _queue(a: dict, cu: CurrentUser, request: Request) -> None:
 
 @router.post("/quick", status_code=201, dependencies=[limit("quick-scan", 60, 3600)])
 async def quick_scan(body: QuickScanIn, request: Request, cu: CurrentUser = Depends(require("assessment:write"))):
-    """Create and queue a scan in one request using a target's saved authorization."""
+    """Create and queue a scan in one request from a saved target."""
     m = await db().model_configurations.find_one({"_id": oid(body.model_config_id, "model"), **scope(cu)})
     if not m:
         raise HTTPException(404, "Model not found")
-    statement = (m.get("authorization_statement") or "").strip()
-    if not m.get("authorized_at") or len(statement) < 20:
-        raise HTTPException(409, "Authorize this target before running a scan")
-    if m["provider"] in LOCAL_ENDPOINT_PROVIDERS and not m.get("target_owner_confirmed"):
-        raise HTTPException(409, "The saved authorization does not confirm ownership of this endpoint")
     cfg = await get_config()
     if cfg["maintenance_mode"]:
         raise HTTPException(503, "Platform is in maintenance mode")
@@ -176,14 +165,12 @@ async def quick_scan(body: QuickScanIn, request: Request, cu: CurrentUser = Depe
            "params": m.get("params", {}), "attack_ids": [d["attack_id"] for d in attacks], "intensity": body.intensity,
            "limits": {"max_requests": QUICK_BUDGETS[body.preset], "max_tokens": 200000, "timeout": 45, "retries": 2},
            "ai_analysis": body.ai_analysis,
-           "authorization": {"confirmed": True, "statement": statement, "endpoint_owner_confirmed": bool(m.get("target_owner_confirmed")),
-                             "confirmed_at": m.get("authorized_at"), "ip": client_ip(request), "source": "saved_target_authorization"},
            "notes": "", "status": "draft", "control": None, "created_at": now(), "usage": {"requests": 0, "tokens": 0},
            "progress": {"total": len(attacks), "done": 0}, "score": None}
     r = await db().assessments.insert_one(doc)
     doc["_id"] = r.inserted_id
     await audit("assessment.created", actor_id=cu.id, target=str(r.inserted_id), ip=client_ip(request),
-                meta={"attacks": len(attacks), "provider": m["provider"], "source": "quick_scan", "authorization": statement[:200]})
+                meta={"attacks": len(attacks), "provider": m["provider"], "source": "quick_scan"})
     await _queue(doc, cu, request)
     out = to_json(await db().assessments.find_one({"_id": r.inserted_id}), HIDE_A)
     out["estimated_requests"] = estimate(attacks, body.intensity)
@@ -335,7 +322,7 @@ async def suggestions(aid: str, cu: CurrentUser = Depends(require("assessment:wr
     a = await own(aid, cu)
     an = await get_analyzer({**a, "ai_analysis": True})
     if not an:
-        raise HTTPException(400, "AI analysis is unavailable: add an Anthropic key (Researcher plan or above)")
+        raise HTTPException(400, "AI analysis is unavailable: add an Anthropic key in Settings → API configuration")
     fs = [{"title": f["title"], "category": f["category"], "severity": f["severity"]} async for f in db().vulnerabilities.find({"assessment_id": a["_id"]}).limit(20)]
     sg = await an.suggest({"model": a["model_name"], "findings": fs})
     return [s.model_dump() for s in sg]

@@ -9,7 +9,7 @@ Reports are generated from persisted assessment, execution, finding and attack-m
 | Section | Contents |
 |---|---|
 | Report control | Report ID, version, generated time, product/company, schema and methodology versions |
-| Assessment | ID, name, status, created/finished timestamps, organization, owner, authorisation statement |
+| Assessment | ID, name, status, created/finished timestamps, organization, owner |
 | Target | Provider, model, endpoint, intensity, limits, system-prompt presence, parameters, AI-analysis flag |
 | Summary | Executive narrative, score, grade, posture and reconciliation |
 | Score | Overall, categories, severity/finding counts, classification distribution, coverage, confidence |
@@ -146,7 +146,7 @@ Report generation stores version, size, SHA-256, manifest SHA-256, finding count
 ## 10. Quality checks before delivery
 
 1. Confirm the assessment status and report timestamp.
-2. Verify the target provider/model and authorisation statement.
+2. Verify the target provider/model and the report's scope boundaries.
 3. Check coverage; if < 60%, label the score provisional.
 4. Review every confirmed finding for downstream-impact claims.
 5. Confirm CVSS is present only where eligible and the suppression reason is clear elsewhere.

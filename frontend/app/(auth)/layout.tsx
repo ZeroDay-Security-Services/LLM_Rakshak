@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { FileCheck2, ShieldAlert, ShieldCheck, Sparkles } from "lucide-react";
+import { FileCheck2, ShieldCheck, Sparkles } from "lucide-react";
 import { Logo } from "@/components/logo";
 
 const points = [
@@ -10,8 +10,8 @@ const points = [
   },
   {
     icon: ShieldCheck,
-    title: "Safe, authorised testing",
-    body: "Stored target authorisation, per-run request budgets and platform capacity controls.",
+    title: "Safe, bounded testing",
+    body: "Per-run request budgets, provider isolation and platform capacity controls.",
   },
   {
     icon: FileCheck2,
@@ -63,24 +63,8 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           </div>
 
           <div className="space-y-4 border-t border-border/70 pt-5">
-            <p className="flex items-start gap-2.5 rounded-lg border border-warning/25 bg-warning/[0.06] px-3 py-2.5 text-xs leading-relaxed text-muted-foreground">
-              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
-              Only assess systems you own or are explicitly authorised to test. Every run is scoped, budgeted and audit-logged.
-            </p>
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs text-muted-foreground">
               <span>© {year} ZeroDay Security Services</span>
-              <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <Link href="/" className="transition-colors hover:text-foreground">Website</Link>
-                <a href="mailto:zerodaysecurityservices@gmail.com" className="transition-colors hover:text-foreground">Contact</a>
-                <a
-                  href="https://github.com/ZeroDay-Security-Services/LLM_Rakshak"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="transition-colors hover:text-foreground"
-                >
-                  Source code
-                </a>
-              </span>
             </div>
           </div>
         </div>
@@ -103,13 +87,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
 
         <footer className="border-t border-border/60 px-4 py-3.5 sm:px-6 lg:hidden">
           <div className="mx-auto flex w-full max-w-[28.5rem] flex-col items-center gap-1.5 text-center text-xs leading-relaxed text-muted-foreground sm:flex-row sm:justify-between sm:text-left">
-            <p>
-              Only test systems you are authorised to assess.{" "}
-              <a href="mailto:zerodaysecurityservices@gmail.com" className="font-medium text-primary hover:underline">
-                Contact support
-              </a>
-            </p>
-            <span className="shrink-0">© {year} ZeroDay Security Services</span>
+            <p>© {year} ZeroDay Security Services</p>
           </div>
         </footer>
       </div>

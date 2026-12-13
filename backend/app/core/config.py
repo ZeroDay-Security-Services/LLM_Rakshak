@@ -36,9 +36,6 @@ class Settings(BaseSettings):
     # Platform-managed secret used for the Claude analysis layer (optional). Users may use their own BYOK key instead.
     analysis_api_key: str | None = None
     analysis_model: str = "claude-sonnet-5-5"
-    stripe_webhook_secret: str | None = None
-    razorpay_webhook_secret: str | None = None
-    payments_enabled: bool = False
     max_dos_payload_chars: int = 64000
 
     @field_validator("jwt_secret")

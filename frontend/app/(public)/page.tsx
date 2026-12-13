@@ -54,7 +54,7 @@ const features = [
 
 const steps = [
   { title: "Connect a model", body: "Add your provider key and model endpoint in Settings. Credentials are encrypted at rest and never shown again.", icon: KeyRound },
-  { title: "Scope and run", body: "Choose categories, intensity and request budgets, confirm authorisation and launch a bounded assessment.", icon: ClipboardCheck },
+  { title: "Scope and run", body: "Choose categories, intensity and request budgets, then launch a bounded assessment.", icon: ClipboardCheck },
   { title: "Review and remediate", body: "Triage findings, export an evidence-backed report and retest after fixes to confirm the risk is closed.", icon: ShieldCheck },
 ];
 
@@ -81,13 +81,13 @@ export default function Home() {
             <div>
               <p className="inline-flex items-center gap-2 rounded-full border bg-card px-3 py-1 text-xs font-medium text-muted-foreground">
                 <span className="h-1.5 w-1.5 rounded-full bg-success" aria-hidden />
-                Open source · Evidence-aware · Authorised testing
+                Open source · Evidence-aware · Bounded testing
               </p>
               <h1 className="display mt-5">
                 Find LLM vulnerabilities <span className="text-primary">before attackers do.</span>
               </h1>
               <p className="body-lg mt-5 max-w-2xl text-muted-foreground">
-                LLM Rakshak is an open-source AI security assessment platform. It runs bounded, authorised tests against
+                LLM Rakshak is an open-source AI security assessment platform. It runs bounded tests against
                 your LLM applications, shows what the evidence supports, scores your posture and tells you exactly how to
                 fix it.
               </p>
@@ -134,7 +134,7 @@ export default function Home() {
                 </div>
                 <p className="mt-4 flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
                   <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" aria-hidden />
-                  Every run requires a documented authorisation statement and stays inside request, token and time budgets.
+                  Every run stays inside request, token and time budgets, with evidence retained for audit.
                 </p>
               </div>
             </div>
@@ -268,7 +268,7 @@ export default function Home() {
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {[
               { icon: Layers, title: "84 modules", body: "Original procedures, no harmful payloads." },
-              { icon: ShieldCheck, title: "Authorisation gated", body: "Documented scope on every assessment." },
+              { icon: Gauge, title: "Per-run budgets", body: "Hard caps on requests and tokens." },
               { icon: FileCheck2, title: "Evidence preserved", body: "Method, confidence and redacted proof." },
               { icon: KeyRound, title: "Your keys stay yours", body: "Encrypted BYOK credentials at rest." },
             ].map((x) => (
@@ -399,7 +399,7 @@ export default function Home() {
           <div className="rounded-2xl border bg-card p-8 text-center md:p-12">
             <h2 className="heading-2">Find out what your model actually does.</h2>
             <p className="body-lg mx-auto mt-3 max-w-2xl text-muted-foreground">
-              Run your first bounded assessment against an authorised target, then review the evidence in a report you can defend.
+              Run your first bounded assessment against a configured target, then review the evidence in a report you can defend.
             </p>
             <div className="mt-7 flex flex-wrap justify-center gap-3">
               <Button size="lg" asChild><Link href="/register">Open the workspace <ArrowRight className="h-4 w-4" /></Link></Button>

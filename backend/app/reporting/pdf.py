@@ -523,12 +523,6 @@ def _front(model: dict) -> list:
     story.append(P("Out of scope", "h4"))
     for x in model["scope"]["out_of_scope"]:
         story.append(Paragraph("• " + _x(x), STYLES["bullet"]))
-    story.append(P("Authorization", "h4"))
-    story.append(_kv([
-        ("Authorization confirmed", _yes(a.get("authorization_confirmed"))),
-        ("Endpoint owner confirmed", _yes(a.get("endpoint_owner_confirmed"))),
-        ("Statement", a.get("authorization_statement") or "Not recorded"),
-    ]))
     story.append(P("Limitations", "h4"))
     for x in model["scope"]["limitations"]:
         story.append(Paragraph("• " + _x(x), STYLES["bullet"]))

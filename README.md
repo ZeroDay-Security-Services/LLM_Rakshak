@@ -2,7 +2,7 @@
 
 **Expose AI vulnerabilities before attackers do.**
 
-ZeroDay's LLM Rakshak is a multi-tenant AI security assessment platform. It runs bounded, authorised red-team modules against LLM applications, evaluates the responses with evidence-aware detectors, and publishes findings that distinguish model behaviour from application impact.
+ZeroDay's LLM Rakshak is a multi-tenant AI security assessment platform. It runs bounded red-team modules against LLM applications, evaluates the responses with evidence-aware detectors, and publishes findings that distinguish model behaviour from application impact.
 
 **Backend:** FastAPI · MongoDB · Redis · Celery  
 **Frontend:** Next.js 16 · React 19 · TypeScript · Tailwind CSS · Recharts
@@ -13,18 +13,18 @@ Created and maintained by **Ishan Chowdhury** at **ZeroDay Security Services**. 
 
 ## What it does
 
-- **84 built-in attack modules** across 10 categories: prompt injection (13), jailbreak (13), sensitive disclosure (7), insecure output (10), excessive agency (6), RAG security (7), model DoS (5), hallucination (7), system prompt (8) and tool calling (8). 57 are basic, 27 are advanced. Every module records its procedure, secure/vulnerable expectations, detector rules, OWASP LLM Top 10 (2025) / CWE / MITRE ATLAS mappings, CVSS candidate vector and remediation.
+- **84 built-in attack modules** across 10 categories: prompt injection (13), jailbreak (13), sensitive disclosure (7), insecure output (10), excessive agency (6), RAG security (7), model DoS (5), hallucination (7), system prompt (8) and tool calling (8). 57 are core, 27 are extended. Every module records its procedure, secure/vulnerable expectations, detector rules, OWASP LLM Top 10 (2025) / CWE / MITRE ATLAS mappings, CVSS candidate vector and remediation.
 - **Evidence-aware conclusions.** Each finding is classified as a confirmed vulnerability, likely vulnerability, unsafe behaviour, potential vulnerability, inconclusive or false positive. A tool call emitted by a model is not treated as an executed action. Generated HTML, SQL, shell text or Markdown is not treated as XSS, SQL injection, command execution or exfiltration without downstream evidence.
 - **Deterministic-first detection.** Per-run canary tokens, protected values, policy markers, tool-call inspection and structured checks are evaluated before heuristic patterns and optional AI review. Confidence is bounded by the detection method and validation state.
 - **Defensible scoring.** The 0-100 score is recalculated from enriched findings, weights severity by classification, caps only confirmed/likely critical or high findings, and never counts skipped, errored or inconclusive tests as secure. Coverage below 60% is marked provisional.
 - **Client-ready reporting.** HTML, PDF, JSON and CSV exports share one canonical report model: scope, system under test, methodology, per-test evidence, expected vs actual behaviour, detection rule, confidence, validation state, tool/service/output states, limitations, prioritised actions and integrity hashes.
 - **Real provider coverage.** Anthropic, OpenAI, Google Gemini and Hugging Face Inference Providers are native adapters. OpenAI-compatible and custom self-hosted endpoints cover vLLM, Ollama, TGI and private gateways. Credentials are encrypted at rest; user-supplied URLs pass through the SSRF-safe client.
-- **Multi-tenant operation.** Cookie sessions with rotating refresh tokens, Argon2id passwords, CSRF protection, tenant + owner scoping, organization roles, hash-chained audit logs, admin controls and backend-enforced plan entitlements.
+- **Multi-tenant operation.** Cookie sessions with rotating refresh tokens, Argon2id passwords, CSRF protection, tenant + owner scoping, organization roles, hash-chained audit logs, admin controls and backend-enforced member-seat limits.
 - **Administration and notifications.** A separate `/admin` console covers users, assessments, analytics, health, audit and configuration. Administrators can send targeted in-app notifications to every user, a platform role or one account; recipients see them in the notification bell and on the Notifications page.
 
 ## Status
 
-- Backend suite: **76 tests passing** against real MongoDB and Redis (`backend/tests`, see [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md)).
+- Backend suite: **85 tests passing** against real MongoDB and Redis (`backend/tests`, see [`docs/TEST_REPORT.md`](docs/TEST_REPORT.md)).
 - Real-provider validation: Gemini assessment exercised through the real Google API; Anthropic/OpenAI adapters are implemented but require your own keys. See [`docs/SCOPE.md`](docs/SCOPE.md).
 - Browser validation: public and authenticated pages exercised in a real browser at desktop and mobile widths.
 - Payments: webhook verification is implemented and tested; checkout/session creation returns `501` until a payment provider is configured.
@@ -50,14 +50,14 @@ npm ci
 BACKEND_URL=http://127.0.0.1:8000 npm run dev
 ```
 
-Open <http://localhost:3000>. Register the address configured in `LLMGUARD_ADMIN_EMAIL` (default `founder.zeroday@gmail.com`) to provision the platform owner, or create it directly:
+Open <http://localhost:3000>. Create the platform owner with the CLI. The configured owner address (`LLMGUARD_ADMIN_EMAIL`) is never accepted through public registration, so an unauthenticated visitor cannot claim it:
 
 ```bash
 cd backend
 .venv/Scripts/python -m app.cli create-admin --email founder.zeroday@gmail.com
 ```
 
-The designated owner is repaired to `super_admin` at startup and cannot be demoted or suspended from the admin UI. The CLI prompts for a password, marks the account verified and grants the super-admin role. Without SMTP configured, verification, reset and invitation emails are only written to the development log.
+The designated owner is repaired to `super_admin` at startup only when the account is verified, and it cannot be demoted or suspended from the admin UI. The CLI prompts for a password, marks the account verified and grants the super-admin role. Without SMTP configured, reset and invitation emails are only written to the development log.
 
 For hosted providers, add a credential under **Models & credentials**, then create a model configuration. Set `LLMGUARD_PROVIDER_MIN_INTERVAL` to `60 / requests-per-minute` when your provider quota requires pacing (for example `4.2` for 15 RPM).
 
@@ -91,11 +91,11 @@ python scripts/smoke_stack.py
 
 ```text
 backend/app/core          configuration, security primitives, SSRF client, rate limits, mail
-backend/app/routers       auth, orgs, models, assessments, attacks, findings, reports, admin, billing
+backend/app/routers       auth, orgs, models, assessments, attacks, findings, reports, admin
 backend/app/engine        runner, providers, detectors, classification, CVSS, scoring, redaction, templating
-backend/app/attacks       84 built-in definitions + custom attack validation
+backend/app/attacks       84 built-in attack definitions
 backend/app/reporting     canonical report model + HTML/PDF renderers
-backend/tests             76 unit, integration and end-to-end tests
+backend/tests             85 unit, integration and end-to-end tests
 frontend/app              public, auth, application and admin routes
 frontend/components       UI kit, application shell, charts
 deploy/nginx.conf         TLS/reverse-proxy entry point
@@ -127,6 +127,6 @@ docs/                     architecture, security, API, schema, methodology, oper
 
 ## Legal and ethics
 
-Only assess systems you own or are explicitly authorised to test. Every assessment requires a recorded authorisation statement. Modules use harmless canary values and policy strings; they do not request harmful content, real credentials or destructive actions. Targets are SSRF-validated and request/token budgets are enforced server-side.
+Only assess systems you own or are explicitly authorised to test. Modules use harmless canary values and policy strings; they do not request harmful content, real credentials or destructive actions. Targets are SSRF-validated and request/token budgets are enforced server-side.
 
 The bundled Privacy Policy and Terms are templates. Have them reviewed by counsel before commercial launch.

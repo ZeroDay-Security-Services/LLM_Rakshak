@@ -24,13 +24,12 @@ The application is a multi-tenant SaaS. Next.js provides the UI; FastAPI owns au
 | `orgs.py` | Current organization, rename, switch, members, invitations, roles |
 | `users.py` | Profile, preferences, avatar, encrypted provider credentials, provider catalog, model configurations, connection test |
 | `assessments.py` | Create/list/get/delete assessments, start/pause/resume/cancel, progress, executions, retry, logs, export, suggestions |
-| `attacks.py` | Attack catalog, categories, custom attack CRUD, import/export, version history |
+| `attacks.py` | Read-only attack catalog (names and categories only) |
 | `vulns.py` | Finding list/stats/detail, status workflow, triage, retest |
 | `reports.py` | Generate report versions, preview, list, download, delete |
 | `dashboard.py` | Aggregated dashboard metrics |
 | `notifications.py` | In-app notifications |
-| `billing.py` | Plan catalog, subscription state, signed webhooks; checkout adapter intentionally returns 501 until configured |
-| `admin.py` | Platform stats, analytics, health, users, plans, settings, announcements, audit log, audit-chain verification |
+| `admin.py` | Platform stats, analytics, health, users, seat limits, settings, announcements, audit log, audit-chain verification |
 
 All user-owned queries pass through `deps.scope()`, which filters by `org_id` and, unless the caller has `org:manage`, by `owner_id`. A foreign resource returns the same 404 as a missing one. Role permissions are defined in `app/rbac.py`; organization viewers cannot write even if their platform role is higher.
 
@@ -62,7 +61,7 @@ templating → runner → provider → detectors → optional AI analysis → cl
 
 ### Attack library (`backend/app/attacks/`)
 
-`builtin.py` contains 84 validated definitions (57 basic, 27 advanced) across ten categories. Each definition has a stable `LG-*` ID, procedure turns, severity, tier, expected secure/vulnerable behaviour, detector rules, mappings (OWASP LLM Top 10 2025, CWE, MITRE ATLAS), remediation and an optional CVSS candidate vector. The library is seeded idempotently into `attack_modules` at startup. Tenants can add private custom attacks with restricted rule types, ReDoS-guarded regexes, import/export and version history. Advanced modules are plan-gated on the server.
+`builtin.py` contains 84 validated definitions (57 core, 27 extended) across ten categories. Each definition has a stable `LG-*` ID, procedure turns, severity, tier, expected secure/vulnerable behaviour, detector rules, mappings (OWASP LLM Top 10 2025, CWE, MITRE ATLAS), remediation and an optional CVSS candidate vector. The library is seeded idempotently into `attack_modules` at startup. The attack API is read-only and exposes names only; there is no custom-attack or import workflow.
 
 ### Data (`backend/app/db.py`)
 
@@ -77,7 +76,7 @@ templating → runner → provider → detectors → optional AI analysis → cl
 The canonical model contains:
 
 - metadata and report control (report ID, version, generated timestamp, tenant, assessment ID);
-- scope, system under test, authorisation statement and out-of-scope boundaries;
+- scope, system under test and out-of-scope boundaries;
 - executive summary, score reconciliation and posture;
 - per-test inventory with status and evidence;
 - per-finding procedure, redacted request/response, expected vs actual, detection rule, confidence, validation status, impact scope, tool/output/service states, limitations and remediation;
@@ -106,12 +105,12 @@ App Router groups:
 | API ↔ Redis | Trusted network; rate limits fail open if Redis is unavailable (logged) |
 | Worker ↔ target LLM | Untrusted response content; SSRF-pinned connections; bounded budgets; no tool executor |
 | Report consumer | Reports contain synthetic canaries, not production secrets; redaction is applied twice |
-| Platform operator | Super-admin can change platform settings and plans; all actions audited |
+| Platform operator | Super-admin can change platform settings and member-seat limits; all actions audited |
 
 ## Scaling and failure behaviour
 
 - API and web are stateless; scale horizontally behind nginx.
-- Celery workers scale independently (`--scale worker=N`). Per-plan concurrency and per-assessment request/token budgets bound load.
+- Celery workers scale independently (`--scale worker=N`). Platform concurrency and per-assessment request/token budgets bound load.
 - Provider pacing is process-local; with multiple worker processes, divide the provider quota across workers or use a shared limiter.
 - Redis loss affects rate limits (fail open) and queued jobs; MongoDB remains the source of truth.
 - If a worker dies, executions remain persisted. Resume is manual; the heartbeat and stale-job check surface the condition.

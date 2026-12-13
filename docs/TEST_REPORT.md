@@ -48,13 +48,14 @@ Final result:
 | File | Tests | What is covered |
 |---|---:|---|
 | `tests/test_units.py` | 36 | Argon2id and password policy; encryption key rotation; TOTP replay; CVSS 3.1 reference vectors; canary/refusal detection; strict secret-leak detection; tool-call rules and soft heuristics; errors are not passes; scoring caps and untested ≠ secure; redaction and secret patterns; templating and 84-module library integrity; **Hugging Face router adapter** (URL, auth header, endpoint suffix, registry/catalog). |
-| `tests/test_auth.py` | 8 | Enumeration-safe registration/verification/login; weak-password rejection and closed registration; CSRF; refresh rotation and reuse detection; lockout and rate limits; logout/session invalidation and password-reset revocation; TOTP MFA with replay protection; session list/revoke/history. |
+| `tests/test_auth.py` | 9 | Enumeration-safe registration/verification/login; owner-email self-registration blocked; weak-password rejection and closed registration; CSRF; refresh rotation and reuse detection with absolute expiry; lockout and rate limits; logout/session invalidation and password-reset revocation; TOTP MFA with replay protection; session list/revoke/history. |
 | `tests/test_tenancy.py` | 4 | Cross-tenant isolation and IDOR (identical 404s); RBAC denials; NoSQL-operator injection rejection; credentials absent from responses/logs and encrypted at rest. |
-| `tests/test_e2e.py` | 13 | Vulnerable vs hardened local OpenAI-compatible target; plan-gated advanced modules; budget exhaustion → not tested; unreachable target failure + notification; pause/resume/cancel; retries; credential redaction; findings workflow/triage/retest; reports (HTML/PDF/JSON/CSV) and versioning; cross-tenant download denial; entitlements; admin/config/maintenance/announcements/audit; billing webhook signature verification. |
+| `tests/test_e2e.py` | 19 | Vulnerable vs hardened local OpenAI-compatible target; preset coverage; budget exhaustion → not tested; unreachable target failure + notification; provider outage after validation fails the run; pause/resume/cancel; retries; credential redaction; findings workflow/triage/retest; reports (HTML/PDF/JSON/CSV) and versioning; cross-tenant download denial; member-seat limits; admin/config/maintenance/announcements/audit. |
+| `tests/test_admin_notifications.py` | 2 | Platform-owner provisioning/protection and targeted admin notifications. |
 | `tests/test_reporting.py` | 11 | Six-state evidence classification; confidence bounds; validation status; CVSS eligibility gating; tool/output/service state separation; redaction; missing evidence; large reports; export consistency; CSV formula-injection guard. |
 | `tests/test_analysis.py` | 4 | AI analysis merge rules (never overrides strong deterministic hits); heuristic/inconclusive resolution; schema-validated judge resistant to injected output; honest deterministic summary. |
 
-Total: **36 + 8 + 4 + 13 + 11 + 4 = 76**.
+Total: **36 + 9 + 4 + 19 + 11 + 4 + 2 = 85**.
 
 ## 4. Live assessment record
 

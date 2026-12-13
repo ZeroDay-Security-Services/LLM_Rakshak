@@ -46,8 +46,7 @@ try:
     ep = f"http://127.0.0.1:{llm}/vuln/v1"
     assert c.put("/api/credentials/custom", json={"api_key": "sk-smoke-0123456789abcdef", "endpoint": ep}, headers=H()).status_code == 200
     m = c.post("/api/models", json={"name": "t", "provider": "custom", "model": "mock", "endpoint": ep}, headers=H()).json()
-    a = c.post("/api/assessments", json={"name": "celery smoke", "model_config_id": m["id"], "preset": "quick", "intensity": "high", "limits": {"max_requests": 60},
-                                         "authorization": {"confirmed": True, "statement": "I own this local mock target.", "endpoint_owner_confirmed": True}}, headers=H()).json()
+    a = c.post("/api/assessments", json={"name": "celery smoke", "model_config_id": m["id"], "preset": "quick", "intensity": "high", "limits": {"max_requests": 60}}, headers=H()).json()
     assert c.post(f"/api/assessments/{a['id']}/start", headers=H()).status_code == 200
     for _ in range(120):
         pr = c.get(f"/api/assessments/{a['id']}/progress").json()

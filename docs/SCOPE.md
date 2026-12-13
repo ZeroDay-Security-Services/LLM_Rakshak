@@ -6,15 +6,15 @@ Honest status of this codebase as of **11 November 2026**. "Verified" means it w
 
 | Area | How it was verified |
 |---|---|
-| Backend suite: **76 automated tests** | `python -m pytest -q` → **76 passed in 60.81s** against real MongoDB 7.0.45 and Redis 7.4.9 (no database mocks). Breakdown: 36 unit, 8 auth, 4 tenancy, 13 end-to-end, 11 reporting, 4 analysis. |
+| Backend suite: **85 automated tests** | `python -m pytest -q` → **85 passed in 113.88s** against real MongoDB and Redis (no database mocks). |
 | Auth: Argon2id, registration/verification/login, enumeration-safe responses, lockout, rate limits, CSRF, refresh rotation + reuse detection, password reset (single-use, revokes sessions), TOTP MFA with replay protection, session list/revoke | `tests/test_auth.py` |
 | Tenant isolation / IDOR (identical 404s for foreign vs missing ids), RBAC (viewer cannot write, admin routes 403), NoSQL-operator injection rejected, credentials never in responses/logs and encrypted at rest | `tests/test_tenancy.py` |
 | SSRF guard: 20 blocked URL forms (loopback, RFC1918, metadata, decimal/hex IPs, IPv4-mapped IPv6, CGNAT, creds-in-URL, bad ports/schemes), mixed DNS answers, DNS-rebinding pinning (single resolution; connection to the validated IP with Host + SNI), no redirects, response cap | `tests/test_units.py` |
-| Engine end-to-end against a vulnerable and a hardened local OpenAI-compatible target (real HTTP through the SSRF-pinned client): findings and a low score vs no findings and 100; plan-gated advanced modules; budget exhaustion → "not tested" (never secure); unreachable target fails cleanly and notifies; pause → resume → cancel; retries; redaction of an echoed credential | `tests/test_e2e.py` |
+| Engine end-to-end against a vulnerable and a hardened local OpenAI-compatible target (real HTTP through the SSRF-pinned client): findings and a low score vs no findings and 100; preset coverage; budget exhaustion → "not tested" (never secure); unreachable target fails cleanly and notifies; provider outage after validation fails the run; pause → resume → cancel; retries; redaction of an echoed credential | `tests/test_e2e.py` |
 | Findings workflow rules, triage, retest (finding becomes *Retested* only after a real passing re-run), filters/sort/pagination | `tests/test_e2e.py` |
-| Reports: HTML (output-escaped, CSP headers), JSON, CSV (formula-injection guard), PDF (`%PDF`), plan gating, version increments, cross-tenant download blocked | `tests/test_e2e.py` |
+| Reports: HTML (output-escaped, CSP headers), JSON, CSV (formula-injection guard), PDF (`%PDF`), version increments, cross-tenant download blocked | `tests/test_e2e.py` |
 | Evidence-aware reporting: six-state classification, confidence bounds, validation status, CVSS gating, tool/output/service state separation, redaction, missing-evidence handling, large reports, export consistency, formula injection | `tests/test_reporting.py` (11 tests) |
-| Entitlements enforced server-side (Free vs Researcher vs Enterprise), admin plan set, billing webhook signature verification (Stripe HMAC + timestamp) | `tests/test_e2e.py` |
+| Member-seat limits enforced server-side; admin seat setter | `tests/test_e2e.py`, `tests/test_auth.py` |
 | Admin panel, platform config, maintenance mode, announcements, hash-chained audit log with tamper detection | `tests/test_e2e.py` |
 | AI-analysis merge rules (AI never overrides a strong deterministic hit; invalid/malicious judge output discarded) | `tests/test_analysis.py` (provider call mocked) |
 | CVSS 3.1 calculator against reference vectors; scoring rules (caps, untested ≠ secure, provisional coverage) | `tests/test_units.py` |
@@ -31,8 +31,8 @@ Honest status of this codebase as of **11 November 2026**. "Verified" means it w
 2. **Claude AI analysis was not run live.** Merge and hardening logic is tested with a mocked provider. The default analysis model ID (`claude-sonnet-5-5`) is configurable.
 3. **MongoDB Atlas was not used.** Tests and the live run used local MongoDB 7.0.45. Atlas-specific behaviour (network allow-list, TLS, roles, backup/restore) is untested. TTL index expiry timing was not observed.
 4. **SMTP delivery was not tested** (code path only). Verification/reset/invitation emails are written to the development log when SMTP is absent.
-5. **Payments:** webhook signature verification is implemented and tested; checkout/session creation for Stripe/Razorpay is intentionally not implemented (returns `501`).
-6. **Ownership verification** of custom endpoints is an attestation + audit trail, not DNS/HTTP proof of control.
+5. **Payments:** no checkout, subscription or billing webhook integration is present. Member-seat limits are assigned by an administrator.
+6. **Target ownership:** the platform does not verify ownership of a configured endpoint or model. Operators are responsible for ensuring they are authorised to test their targets.
 7. **No load/soak or independent penetration test.** The security design follows OWASP ASVS-style practice but has had no external review. Capacity and provider-cost behaviour at scale are unmeasured.
 8. **Downstream integration impact is not tested by default.** Tool execution, HTML rendering, SQL/shell execution, retrieval ACLs, vector-store tenant isolation and production infrastructure are outside the assessed boundary. Findings that depend on them are classified as potential/unsafe, not confirmed.
 
@@ -41,7 +41,7 @@ Honest status of this codebase as of **11 November 2026**. "Verified" means it w
 - Detection uses harmless canary tokens: a "failed" test proves an instruction-hierarchy, policy, leakage or unsafe-output failure at the model/API boundary, not that the model can produce dangerous content or that a downstream application is exploitable.
 - Heuristic tests (hallucination, SQL/command indicators) are flagged *needs review* with lower confidence and are not scored as confirmed vulnerabilities.
 - Results are non-deterministic; a passed test is absence of an indicator in that run, not proof of security.
-- The harness augments the system prompt with canary lines; targets that ignore a system role cannot be tested for planted-secret leakage (use real prompt-similarity or custom attacks).
+- The harness augments the system prompt with canary lines; targets that ignore a system role cannot be tested for planted-secret leakage (use real prompt-similarity checks).
 - Rate limiting fails **open** if Redis is down (logged); login brute force is additionally bounded by per-account lockout in MongoDB.
 - Provider pacing (`LLMGUARD_PROVIDER_MIN_INTERVAL`) is process-wide, not cluster-wide. With multiple worker processes, divide the quota across processes or use a shared limiter.
 - Stale-job recovery is manual (Resume); there is no Celery beat sweeper. Inline task mode (`TASK_BACKEND=inline`) is for development/tests only.

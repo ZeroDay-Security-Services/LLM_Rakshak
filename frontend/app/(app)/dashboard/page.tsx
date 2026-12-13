@@ -39,7 +39,6 @@ export default function Dashboard() {
     for (const a of recent) if (a.model_config_id && !map.has(a.model_config_id)) map.set(a.model_config_id, a);
     return map;
   }, [recent]);
-  const authorizedCount = modelItems.filter((m: any) => m.authorized_at && String(m.authorization_statement ?? "").trim().length >= 20).length;
   const hasCredential = Object.keys(creds.data ?? {}).length > 0;
 
   if (d.loading && !d.data)
@@ -79,7 +78,6 @@ export default function Dashboard() {
         <QuickScan
           models={modelItems}
           loading={models.loading}
-          onChanged={models.reload}
           onStarted={() => { d.reload(); list.reload(); }}
         />
 
@@ -124,13 +122,13 @@ export default function Dashboard() {
         <Card className="mt-5">
           <CardHeader>
             <CardTitle>Get to your first scan</CardTitle>
-            <CardDescription>Three steps, using only your real configuration. The scanner never runs against an unauthorised target.</CardDescription>
+            <CardDescription>Three steps, using only your real configuration. The scanner runs only against targets you add.</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-3 md:grid-cols-3">
             {[
               { done: hasCredential, title: "Add a provider key", body: "Encrypted at rest and never shown again.", href: "/settings?tab=api", cta: "Open API settings", icon: ShieldCheck },
-              { done: modelItems.length > 0, title: "Add a target", body: "Provider, model ID and endpoint you own or may test.", href: "/models", cta: "Configure targets", icon: Cpu },
-              { done: authorizedCount > 0, title: "Authorise and scan", body: "Save consent once, then run from this page in one click.", href: "#quick-scan", cta: "Go to scanner", icon: Target },
+              { done: modelItems.length > 0, title: "Add a target", body: "Provider, model ID and endpoint you want to assess.", href: "/models", cta: "Configure targets", icon: Cpu },
+              { done: modelItems.length > 0, title: "Run a scan", body: "Pick a saved target and scope, then run in one click.", href: "#quick-scan", cta: "Go to scanner", icon: Target },
             ].map((s, i) => (
               <div key={s.title} className="flex flex-col rounded-xl border bg-background/40 p-4">
                 <div className="flex items-center justify-between gap-2">
@@ -168,7 +166,7 @@ export default function Dashboard() {
                 ) : list.loading && !list.data ? (
                   <div className="space-y-2 py-2">{[...Array(4)].map((_, i) => <Skeleton key={i} className="h-14" />)}</div>
                 ) : !recent.length ? (
-                  <EmptyState icon={Target} title="No scans yet" description="Authorise a target above and run your first bounded assessment." action={can("assessment:write") ? <Button asChild size="sm"><Link href="#quick-scan">Run a scan</Link></Button> : undefined} />
+                  <EmptyState icon={Target} title="No scans yet" description="Add a target above and run your first bounded assessment." action={can("assessment:write") ? <Button asChild size="sm"><Link href="#quick-scan">Run a scan</Link></Button> : undefined} />
                 ) : (
                   <ul className="divide-y">
                     {recent.map((a: any) => {
@@ -248,7 +246,7 @@ export default function Dashboard() {
               <CardHeader className="flex-row items-center justify-between gap-2">
                 <div>
                   <CardTitle>Targets</CardTitle>
-                  <CardDescription>{authorizedCount} of {modelItems.length} authorised.</CardDescription>
+                  <CardDescription>{modelItems.length} configured.</CardDescription>
                 </div>
                 <Target className="h-4 w-4 text-muted-foreground" aria-hidden />
               </CardHeader>
@@ -258,7 +256,6 @@ export default function Dashboard() {
                 ) : (
                   <ul className="divide-y">
                     {modelItems.slice(0, 4).map((m: any) => {
-                      const ok = m.authorized_at && String(m.authorization_statement ?? "").trim().length >= 20;
                       const last = lastByModel.get(m.id);
                       return (
                         <li key={m.id} className="py-2.5 first:pt-0 last:pb-1">
@@ -267,7 +264,6 @@ export default function Dashboard() {
                               <p className="truncate text-sm font-medium">{m.name}</p>
                               <p className="truncate font-mono text-[11px] text-muted-foreground">{m.provider}/{m.model}</p>
                             </div>
-                            <span className={cn("shrink-0 rounded-md border px-1.5 py-0.5 text-[11px] font-medium", ok ? "border-success/25 bg-success/10 text-success" : "border-warning/30 bg-warning/10 text-warning")}>{ok ? "Ready" : "Authorise"}</span>
                           </div>
                           <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
                             <span>{last ? `Last scan ${timeAgo(last.created_at)}` : "No scans yet"}</span>

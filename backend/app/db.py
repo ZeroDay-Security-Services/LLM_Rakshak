@@ -1,5 +1,6 @@
 from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
 from pymongo import ASCENDING as A, DESCENDING as D, IndexModel
+from pymongo.errors import CollectionInvalid, OperationFailure
 from .core.config import get_settings
 
 _client: AsyncIOMotorClient | None = None
@@ -84,7 +85,17 @@ async def ensure_indexes() -> None:
     existing = set(await d.list_collection_names())
     for name, idx in spec.items():
         if name not in existing:
-            await d.create_collection(name)
+            try:
+                await d.create_collection(name)
+            except CollectionInvalid:
+                pass
+            except OperationFailure as e:
+                # NamespaceExists (code 48): another API worker (uvicorn
+                # --workers, a Celery process or a rolling deploy) created the
+                # collection between our list and create call. Any other error
+                # (auth, permissions, invalid options) must still fail startup.
+                if e.code != 48:
+                    raise
         if idx:
             await d[name].create_indexes(idx)
     await d.platform_settings.update_one({"_id": "schema"}, {"$setOnInsert": {"version": SCHEMA_VERSION}}, upsert=True)

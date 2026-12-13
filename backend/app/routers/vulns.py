@@ -92,7 +92,7 @@ async def retest(vid: str, request: Request, cu: CurrentUser = Depends(require("
         raise HTTPException(503, "Platform is in maintenance mode")
     if await db().assessments.count_documents({"status": {"$in": ["queued", "running"]}}) >= cfg["max_concurrent_jobs"]:
         raise HTTPException(429, "The platform is at capacity. Try again shortly.")
-    doc = {k: a[k] for k in ("org_id", "owner_id", "model_config_id", "model_name", "provider", "endpoint", "system_prompt", "params", "intensity", "limits", "ai_analysis", "authorization")}
+    doc = {k: a[k] for k in ("org_id", "owner_id", "model_config_id", "model_name", "provider", "endpoint", "system_prompt", "params", "intensity", "limits", "ai_analysis")}
     doc.update(name=f"Retest {v['finding_id']}", attack_ids=[v["attack_id"]], status="queued", control=None, created_at=now(), usage={"requests": 0, "tokens": 0},
                progress={"total": 1, "done": 0}, score=None, retest_of_finding=v["_id"], owner_id=cu.id)
     r = await db().assessments.insert_one(doc)

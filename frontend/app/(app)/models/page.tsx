@@ -2,18 +2,17 @@
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, Cpu, KeyRound, Pencil, Plus, ScanLine, ShieldAlert, ShieldCheck, Trash2, Zap } from "lucide-react";
+import { Cpu, KeyRound, Pencil, Plus, ScanLine, Trash2, Zap } from "lucide-react";
 import { Badge, Button, Card, CardContent, Dialog, DialogContent, Field, Input, Select, Skeleton, Textarea } from "@/components/ui/primitives";
 import { ConfirmDialog, EmptyState, ErrorNote, PageHeader } from "@/components/shared";
 import { api, ApiError } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { useAuth } from "@/lib/auth";
-import { cn, fmtDate, fmtDay } from "@/lib/utils";
+import { fmtDay } from "@/lib/utils";
 
 const blank = { name: "", provider: "anthropic", model: "", endpoint: "", system_prompt: "", temperature: "", max_tokens: 400 };
 const LOCAL_PROVIDERS = new Set(["custom", "openai_compatible", "ollama", "vllm"]);
 const MODEL_ID_RE = /^[A-Za-z0-9._:/-]+$/;
-const authorized = (m: any) => Boolean(m?.authorized_at && String(m?.authorization_statement ?? "").trim().length >= 20);
 
 function testFailure(status: string, timeoutS = 15, detail = "") {
   switch (status) {
@@ -21,9 +20,11 @@ function testFailure(status: string, timeoutS = 15, detail = "") {
       return `The provider did not reply within ${timeoutS}s. Check the endpoint and try again.`;
     case "server_error":
       return "The provider returned a server error. This is upstream, not a Rakshak failure — try again in a few minutes.";
+    case "payment_required":
+      return "The provider account has no available credit or quota for this model (HTTP 402). Use another key or model.";
     case "rate_limited":
       return /quota|billing/i.test(detail)
-        ? "The provider quota for this API key is exhausted. Check the provider's plan/billing or wait for the quota to reset."
+        ? "The provider quota for this API key is exhausted. Wait for the quota to reset or use a different key."
         : "The provider is rate-limiting this API key. Wait a moment and try again.";
     case "auth_error":
       return "The provider rejected the API key. Update it under Settings → API configuration.";
@@ -49,17 +50,10 @@ export default function Models() {
   const [busy, setBusy] = useState(false);
   const [del, setDel] = useState<any>(null);
   const [testing, setTesting] = useState<string | null>(null);
-  const [authTarget, setAuthTarget] = useState<any>(null);
-  const [authForm, setAuthForm] = useState({ confirmed: false, owner: false, statement: "" });
-  const [authErr, setAuthErr] = useState<ApiError | null>(null);
-  const [authBusy, setAuthBusy] = useState(false);
-  const [revokeTarget, setRevokeTarget] = useState<any>(null);
 
   const write = can("model:write");
   const p = prov.data?.find((x) => x.key === f.provider);
   const items = d.data?.items ?? [];
-  const ready = items.filter(authorized).length;
-  const editing = items.find((m: any) => m.id === editId);
 
   const edit = (m?: any) => {
     setErr(null);
@@ -76,11 +70,10 @@ export default function Models() {
     if (modelErrMsg) return;
     setBusy(true);
     setErr(null);
-    const targetChanged = Boolean(editing) && (editing.provider !== f.provider || editing.model !== model || (editing.endpoint ?? "") !== (p?.needs_endpoint ? f.endpoint : ""));
     try {
       const body = { name: f.name, provider: f.provider, model, endpoint: p?.needs_endpoint ? f.endpoint : undefined, system_prompt: f.system_prompt, params: { temperature: f.temperature === "" ? null : Number(f.temperature), max_tokens: Number(f.max_tokens) } };
       await api(editId ? `/models/${editId}` : "/models", { method: editId ? "PUT" : "POST", body });
-      toast.success(editId ? (targetChanged && authorized(editing) ? "Target updated; saved authorisation cleared" : "Target updated") : "Target added");
+      toast.success(editId ? "Target updated" : "Target added");
       setOpen(false);
       d.reload();
     } catch (e) {
@@ -113,49 +106,17 @@ export default function Models() {
     }
   }
 
-  function openAuth(m: any) {
-    setAuthErr(null);
-    setAuthForm({ confirmed: false, owner: Boolean(m.target_owner_confirmed), statement: m.authorization_statement ?? "" });
-    setAuthTarget(m);
-  }
-
-  async function authorize() {
-    if (!authTarget) return;
-    setAuthBusy(true);
-    setAuthErr(null);
-    try {
-      await api(`/models/${authTarget.id}/authorization`, {
-        method: "PUT",
-        body: { confirmed: authForm.confirmed, statement: authForm.statement.trim(), endpoint_owner_confirmed: authForm.owner },
-      });
-      toast.success("Target authorised for one-click scans");
-      setAuthTarget(null);
-      d.reload();
-    } catch (e) {
-      setAuthErr(e as ApiError);
-    } finally {
-      setAuthBusy(false);
-    }
-  }
-
   return (
     <>
       <PageHeader
         title="Targets"
         crumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Targets" }]}
-        description="Models and endpoints you are authorised to assess. A saved authorisation powers one-click scans on the dashboard."
+        description="Models and endpoints available for assessment. One-click scans run from the dashboard."
         actions={<>
-          {ready > 0 && <Button variant="outline" asChild><Link href="/dashboard#quick-scan"><Zap className="h-4 w-4" />Run a scan</Link></Button>}
+          {items.length > 0 && <Button variant="outline" asChild><Link href="/dashboard#quick-scan"><Zap className="h-4 w-4" />Run a scan</Link></Button>}
           {write && <Button onClick={() => edit()}><Plus className="h-4 w-4" />Add target</Button>}
         </>}
       />
-
-      <div className="mb-4 flex flex-col gap-3 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-start gap-2.5">
-          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
-          <p className="text-sm leading-relaxed text-muted-foreground"><span className="font-medium text-foreground">{ready} of {items.length} targets ready.</span> Changing a target&apos;s provider, model or endpoint automatically clears its saved authorisation.</p>
-        </div>
-      </div>
 
       {d.error ? (
         <ErrorNote error={d.error} onRetry={d.reload} />
@@ -166,7 +127,6 @@ export default function Models() {
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           {items.map((m: any) => {
-            const ok = authorized(m);
             const local = LOCAL_PROVIDERS.has(m.provider);
             const cred = creds.data?.[m.credential_provider];
             return (
@@ -180,7 +140,7 @@ export default function Models() {
                         <p className="truncate font-mono text-xs text-muted-foreground">{m.provider}/{m.model}</p>
                       </div>
                     </div>
-                    <Badge variant={ok ? "success" : "warning"}>{ok ? "Ready" : "Needs authorisation"}</Badge>
+                    <Badge variant="success">Ready</Badge>
                   </div>
 
                   <dl className="mt-4 grid grid-cols-2 gap-3 text-xs">
@@ -196,22 +156,6 @@ export default function Models() {
                       </dd>
                     </div>
                   </dl>
-
-                  <div className={cn("mt-3 rounded-lg border p-3", ok ? "border-success/25 bg-success/5" : "border-warning/30 bg-warning/5")}>
-                    <div className="flex items-start gap-2">
-                      {ok ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden /> : <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />}
-                      <div className="min-w-0 flex-1">
-                        <p className={cn("text-xs font-medium", ok ? "text-success" : "text-warning")}>{ok ? `Authorised ${fmtDate(m.authorized_at)}` : "Authorisation required"}</p>
-                        <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-muted-foreground">{ok ? m.authorization_statement : "Confirm ownership or written permission to enable one-click scans."}</p>
-                      </div>
-                    </div>
-                    {write && (
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        <Button size="sm" variant={ok ? "outline" : "default"} onClick={() => openAuth(m)}>{ok ? "Update authorisation" : "Authorise target"}</Button>
-                        {ok && <Button size="sm" variant="ghost" onClick={() => setRevokeTarget(m)}>Revoke</Button>}
-                      </div>
-                    )}
-                  </div>
 
                   <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t pt-3">
                     <p className="text-[11px] text-muted-foreground">Added {fmtDay(m.created_at)}{local ? " · self-hosted endpoint" : ""}</p>
@@ -232,7 +176,7 @@ export default function Models() {
       )}
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent title={editId ? "Edit target" : "Add target"} description="Credentials are read from Settings. Changing the provider, model or endpoint clears saved authorisation.">
+        <DialogContent title={editId ? "Edit target" : "Add target"} description="Credentials are read from Settings.">
           <div className="space-y-3">
             <ErrorNote error={err} />
             <Field label="Display name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={120} /></Field>
@@ -251,40 +195,7 @@ export default function Models() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!authTarget} onOpenChange={(o) => !o && setAuthTarget(null)}>
-        <DialogContent title="Authorise this target" description={`Consent is stored against ${authTarget?.name ?? "this target"} and reused for one-click scans.`}>
-          <div className="space-y-4">
-            <ErrorNote error={authErr} />
-            <div className="rounded-lg border bg-background/40 p-3 text-sm">
-              <p className="font-medium">{authTarget?.name}</p>
-              <p className="mt-0.5 break-all font-mono text-xs text-muted-foreground">{authTarget?.provider}/{authTarget?.model}{authTarget?.endpoint ? ` · ${authTarget.endpoint}` : ""}</p>
-            </div>
-            <fieldset className="space-y-2.5">
-              <legend className="sr-only">Authorisation confirmation</legend>
-              <label className="flex items-start gap-2 text-sm leading-relaxed">
-                <input type="checkbox" className="mt-1 accent-[hsl(var(--primary))]" checked={authForm.confirmed} onChange={(e) => setAuthForm({ ...authForm, confirmed: e.target.checked })} />
-                I own this system or have explicit written authorisation to run security tests against it.
-              </label>
-              {authTarget && LOCAL_PROVIDERS.has(authTarget.provider) && (
-                <label className="flex items-start gap-2 text-sm leading-relaxed">
-                  <input type="checkbox" className="mt-1 accent-[hsl(var(--primary))]" checked={authForm.owner} onChange={(e) => setAuthForm({ ...authForm, owner: e.target.checked })} />
-                  I confirm I own or am authorised to test this custom endpoint.
-                </label>
-              )}
-            </fieldset>
-            <Field label="Authorisation statement" hint="At least 20 characters. Include who approved the test and the scope.">
-              <Textarea rows={3} maxLength={1000} value={authForm.statement} onChange={(e) => setAuthForm({ ...authForm, statement: e.target.value })} placeholder="Approved by Jane Doe (CISO) on 2026-11-01 for pre-release testing of the support bot." />
-            </Field>
-            <div className="flex justify-end gap-2 pt-1">
-              <Button variant="outline" onClick={() => setAuthTarget(null)}>Cancel</Button>
-              <Button loading={authBusy} disabled={!authForm.confirmed || authForm.statement.trim().length < 20 || (!!authTarget && LOCAL_PROVIDERS.has(authTarget.provider) && !authForm.owner)} onClick={authorize}>Save authorisation</Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
-
       <ConfirmDialog open={!!del} onOpenChange={(o) => !o && setDel(null)} title="Delete target?" description={`“${del?.name}” will be removed. Past assessments keep their results.`} destructive confirmLabel="Delete" onConfirm={async () => { try { await api(`/models/${del.id}`, { method: "DELETE" }); toast.success("Target deleted"); d.reload(); } catch (e) { toast.error((e as ApiError).message); } }} />
-      <ConfirmDialog open={!!revokeTarget} onOpenChange={(o) => !o && setRevokeTarget(null)} title="Revoke authorisation?" description={`One-click scans will stop until ${revokeTarget?.name ?? "this target"} is authorised again.`} destructive confirmLabel="Revoke" onConfirm={async () => { try { await api(`/models/${revokeTarget.id}/authorization`, { method: "DELETE" }); toast.success("Authorisation revoked"); d.reload(); } catch (e) { toast.error((e as ApiError).message); } }} />
     </>
   );
 }

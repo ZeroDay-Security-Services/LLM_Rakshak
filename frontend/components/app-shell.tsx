@@ -18,7 +18,6 @@ import {
   Gauge,
   KeyRound,
   LayoutDashboard,
-  Library,
   LogOut,
   Megaphone,
   Menu,
@@ -49,7 +48,6 @@ export const APP_NAV: NavItem[] = [
   { href: "/assessments", label: "Assessments", icon: PlayCircle },
   { href: "/vulnerabilities", label: "Vulnerabilities", icon: ShieldAlert },
   { href: "/models", label: "Models", icon: Cpu },
-  { href: "/attacks", label: "Attack library", icon: Library },
   { href: "/reports", label: "Reports", icon: FileText },
   { href: "/notifications", label: "Notifications", icon: Bell },
   { href: "/organization", label: "Organization", icon: Building2 },
@@ -68,9 +66,8 @@ export const ADMIN_NAV: NavItem[] = [
 
 const USER_GROUPS: NavGroup[] = [
   { label: "Workspace", items: APP_NAV.slice(0, 3) },
-  { label: "Targets & tests", items: APP_NAV.slice(3, 5) },
-  { label: "Results", items: APP_NAV.slice(5, 7) },
-  { label: "Account", items: APP_NAV.slice(7) },
+  { label: "Targets & reports", items: APP_NAV.slice(3, 5) },
+  { label: "Account", items: APP_NAV.slice(5) },
 ];
 const ADMIN_GROUPS: NavGroup[] = [
   { label: "Platform", items: ADMIN_NAV.slice(0, 4) },
@@ -94,13 +91,11 @@ function GlobalSearch() {
     Promise.allSettled([
       api("/assessments", { params: { q: dq, size: 4 } }),
       api("/vulnerabilities", { params: { q: dq, size: 4 } }),
-      api("/attacks", { params: { q: dq, size: 4 } }),
-    ]).then(([a, v, k]) => {
+    ]).then(([a, v]) => {
       if (live)
         setRes({
           a: a.status === "fulfilled" ? a.value.items : [],
           v: v.status === "fulfilled" ? v.value.items : [],
-          k: k.status === "fulfilled" ? k.value.items : [],
         });
     });
     return () => {
@@ -121,7 +116,7 @@ function GlobalSearch() {
     setQ("");
     router.push(href);
   };
-  const empty = res && !res.a.length && !res.v.length && !res.k.length;
+  const empty = res && !res.a.length && !res.v.length;
 
   return (
     <div ref={ref} className="relative hidden w-full max-w-md md:block">
@@ -133,7 +128,7 @@ function GlobalSearch() {
           setOpen(true);
         }}
         onFocus={() => setOpen(true)}
-        placeholder="Search assessments, findings, attacks…"
+        placeholder="Search assessments and findings…"
         aria-label="Global search"
         className="h-10 w-full rounded-xl border border-border/80 bg-card/65 pl-9 pr-3 text-sm shadow-sm placeholder:text-muted-foreground/75 transition-colors hover:border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       />
@@ -142,7 +137,6 @@ function GlobalSearch() {
           {empty && <p className="p-3 text-sm text-muted-foreground">No matches for “{q}”.</p>}
           {res.a.length > 0 && <Group title="Assessments">{res.a.map((x: any) => <Row key={x.id} onClick={() => go(`/assessments/${x.id}`)} title={x.name} sub={x.status} />)}</Group>}
           {res.v.length > 0 && <Group title="Findings">{res.v.map((x: any) => <Row key={x.id} onClick={() => go(`/vulnerabilities/${x.id}`)} title={x.title} sub={x.finding_id} right={<SeverityBadge severity={x.severity} />} />)}</Group>}
-          {res.k.length > 0 && <Group title="Attacks">{res.k.map((x: any) => <Row key={x.attack_id} onClick={() => go(`/attacks/${x.attack_id}`)} title={x.name} sub={x.attack_id} />)}</Group>}
         </div>
       )}
     </div>

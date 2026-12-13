@@ -113,7 +113,6 @@ async def _create_admin_noclose(email, role):
     from app.util import now
     t = now()
     u = await db().users.insert_one({"email": email, "name": "Root", "password_hash": security.hash_password(PW), "role": role, "is_active": True, "email_verified": True, "failed_attempts": 0, "created_at": t})
-    o = await db().organizations.insert_one({"name": "Root org", "slug": "root-" + email[:3], "owner_id": u.inserted_id, "created_at": t})
+    o = await db().organizations.insert_one({"name": "Root org", "slug": "root-" + email[:3], "owner_id": u.inserted_id, "created_at": t, "seat_limit": 200})
     await db().organization_members.insert_one({"org_id": o.inserted_id, "user_id": u.inserted_id, "role": "owner", "created_at": t})
-    await db().subscriptions.insert_one({"org_id": o.inserted_id, "plan": "enterprise", "status": "active", "provider": "admin", "created_at": t})
     await db().users.update_one({"_id": u.inserted_id}, {"$set": {"active_org_id": o.inserted_id}})

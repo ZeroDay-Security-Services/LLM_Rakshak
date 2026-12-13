@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Activity, Building2, CheckCircle2, Gauge, Mail, ShieldCheck, Trash2, UserPlus, Users } from "lucide-react";
+import { Activity, CheckCircle2, Gauge, Mail, ShieldCheck, Trash2, UserPlus, Users } from "lucide-react";
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Field, Input, Progress, Select, Skeleton, Table, Td, Th, Tr } from "@/components/ui/primitives";
 import { ConfirmDialog, PageHeader, StatCard } from "@/components/shared";
 import { api, ApiError } from "@/lib/api";
@@ -27,9 +27,9 @@ export default function Org() {
   const manage = can("org:manage");
 
   if (!o.data) return <Skeleton className="h-96" />;
-  const { plan, usage } = o.data;
+  const { seats: seatInfo, usage } = o.data;
   const org = o.data.organization;
-  const seats = typeof plan.members === "number" ? plan.members : null;
+  const seats = typeof seatInfo?.limit === "number" ? seatInfo.limit : null;
   const seatPct = seats ? Math.min(100, Math.round((usage.members / seats) * 100)) : 0;
 
   async function invite(e: React.FormEvent) {
@@ -55,17 +55,16 @@ export default function Org() {
         description="Workspace capacity, member access and governance. Scanning itself is unmetered — membership seats are the only limit."
       />
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-3">
         <StatCard label="Members" value={`${usage.members}${seats ? ` / ${seats}` : ""}`} hint="Seats used in this workspace" icon={Users} />
         <StatCard label="Scans this month" value={usage.assessments} hint="No monthly quota on any workspace" icon={Activity} tone="text-cyan" />
         <StatCard label="Running now" value={usage.running} hint="Queued, running or pausing" icon={Gauge} tone={usage.running ? "text-warning" : undefined} />
-        <StatCard label="Workspace tier" value={plan.label} hint={seats ? `${seats} member seat${seats === 1 ? "" : "s"}` : "Member seats set by the platform"} icon={Building2} />
       </div>
 
       <Card className="mt-4">
         <CardHeader>
           <CardTitle className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-success" aria-hidden />Open-source scanning</CardTitle>
-          <CardDescription>Every authenticated workspace gets the full scanner. Safety comes from per-run budgets, stored target authorisation and platform-wide capacity — never a monthly scan meter.</CardDescription>
+          <CardDescription>Every authenticated workspace gets the full scanner. Safety comes from per-run budgets, stored evidence and platform-wide capacity — never a monthly scan meter.</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 md:grid-cols-[1.2fr_1fr]">
           <ul className="grid gap-2 sm:grid-cols-2">
@@ -85,7 +84,7 @@ export default function Org() {
               <Progress value={seatPct} className="mt-2" />
               <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
                 {seats - usage.members > 0
-                  ? `${seats - usage.members} seat${seats - usage.members === 1 ? "" : "s"} available. Scans and reports are never limited by seat tier.`
+                  ? `${seats - usage.members} seat${seats - usage.members === 1 ? "" : "s"} available.`
                   : "All seats are in use. Remove a member or ask a platform administrator to raise the seat allocation."}
               </p>
             </div>

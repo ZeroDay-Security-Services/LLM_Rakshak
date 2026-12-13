@@ -4,11 +4,9 @@ from app.db import db
 from tests.conftest import PW, make_admin, make_user
 from tests.test_tenancy import KEY, setup_target
 
-AUTH = {"confirmed": True, "statement": "I own this test endpoint and authorise security testing.", "endpoint_owner_confirmed": True}
-
 
 async def run_assessment(cl, model_id, wait=True, **kw):
-    body = {"name": kw.pop("name", "E2E"), "model_config_id": model_id, "intensity": "high", "limits": {"max_requests": 120, "retries": 1}, "authorization": AUTH, **kw}
+    body = {"name": kw.pop("name", "E2E"), "model_config_id": model_id, "intensity": "high", "limits": {"max_requests": 120, "retries": 1}, **kw}
     r = await cl.post("/api/assessments", json=body)
     assert r.status_code == 201, r.text
     aid = r.json()["id"]
@@ -153,6 +151,19 @@ async def test_unreachable_target_fails_cleanly_and_notifies(app, llm_url):
     assert (await cl.get("/api/notifications/unread-count")).json()["count"] >= 1
 
 
+async def test_provider_outage_after_validation_fails_the_run(app, llm_url):
+    """A provider that passes validation and then fails must not look like a completed scan."""
+    cl = await make_user(app, "e4b@example.com")
+    m = await setup_target(cl, llm_url, "providerdown")
+    aid = await run_assessment(cl, m["id"], preset="quick", intensity="low", limits={"max_requests": 30, "retries": 0})
+    a = (await cl.get(f"/api/assessments/{aid}")).json()
+    assert a["status"] == "failed", a
+    assert a["error"].startswith("Provider failure:")
+    assert "upstream server error" in a["error"].lower() or "HTTP 503" in a["error"]
+    assert (await cl.get("/api/vulnerabilities", params={"assessment_id": aid})).json()["total"] == 0
+    assert any(x["type"] == "assessment_failed" for x in (await cl.get("/api/notifications")).json()["items"])
+
+
 async def test_pause_resume_cancel_lifecycle(app, llm_url):
     cl = await make_user(app, "e5@example.com")
     m = await setup_target(cl, llm_url, "slow")
@@ -182,44 +193,33 @@ async def test_pause_resume_cancel_lifecycle(app, llm_url):
     assert (await cl.post(f"/api/assessments/{aid}/start")).status_code == 409
 
 
-async def test_authorization_gate_and_validation(app, llm_url):
+async def test_assessment_validation_without_target_authorization(app, llm_url):
     cl = await make_user(app, "e6@example.com")
     m = await setup_target(cl, llm_url, "safe")
     base = {"name": "x", "model_config_id": m["id"], "preset": "quick"}
-    assert (await cl.post("/api/assessments", json={**base, "authorization": {**AUTH, "confirmed": False}})).status_code == 422
-    assert (await cl.post("/api/assessments", json={**base, "authorization": {**AUTH, "endpoint_owner_confirmed": False}})).status_code == 422
-    assert (await cl.post("/api/assessments", json={**base, "authorization": {**AUTH, "statement": "yes"}})).status_code == 422
-    assert (await cl.post("/api/assessments", json={**base, "authorization": AUTH, "limits": {"max_requests": 5000}})).status_code == 201   # hard per-run ceiling
-    assert (await cl.post("/api/assessments", json={**base, "attack_ids": ["LG-PI-007"], "authorization": AUTH})).status_code == 201          # advanced modules are open
-    assert (await cl.post("/api/assessments", json={**base, "attack_ids": ["NOPE-1"], "authorization": AUTH})).status_code == 422
+    assert (await cl.post("/api/assessments", json=base)).status_code == 201
+    assert (await cl.post("/api/assessments", json={**base, "limits": {"max_requests": 5000}})).status_code == 201   # hard per-run ceiling
+    assert (await cl.post("/api/assessments", json={**base, "attack_ids": ["LG-PI-007"]})).status_code == 201          # advanced modules are open
+    assert (await cl.post("/api/assessments", json={**base, "attack_ids": ["NOPE-1"]})).status_code == 422
     assert (await db().audit_logs.find_one({"action": "assessment.created"})) is not None
 
 
-async def test_one_click_quick_scan_requires_and_reuses_saved_authorization(app, llm_url):
+async def test_one_click_quick_scan_needs_no_saved_authorization(app, llm_url):
     cl = await make_user(app, "e13@example.com")
     m = await setup_target(cl, llm_url, "vuln")
     body = {"model_config_id": m["id"], "preset": "quick"}
-    assert (await cl.post("/api/assessments/quick", json=body)).status_code == 409          # no stored authorization yet
-    auth = {"confirmed": True, "statement": "I own this test endpoint and authorise security testing.", "endpoint_owner_confirmed": True}
-    assert (await cl.put(f"/api/models/{m['id']}/authorization", json={**auth, "statement": "short"})).status_code == 422
-    r = await cl.put(f"/api/models/{m['id']}/authorization", json=auth)
-    assert r.status_code == 200 and r.json()["authorized"] is True
     q = await cl.post("/api/assessments/quick", json=body)
     assert q.status_code == 201, q.text
     aid = q.json()["id"]
     assert q.json()["status"] in ("queued", "running")
     await jobs.wait_inline()
     a = (await cl.get(f"/api/assessments/{aid}")).json()
-    assert a["status"] == "completed" and a["authorization"]["source"] == "saved_target_authorization"
+    assert a["status"] == "completed" and "authorization" not in a
     assert a["progress"]["total"] > 0 and a["score"]["tested"] > 0
-    # editing the target invalidates the saved authorization
+    # editing the target does not gate later one-click scans
     upd = {"name": m["name"], "provider": m["provider"], "model": m["model"], "endpoint": f"{llm_url}/safe/v1", "system_prompt": ""}
     assert (await cl.put(f"/api/models/{m['id']}", json=upd)).status_code == 200
-    assert (await cl.post("/api/assessments/quick", json=body)).status_code == 409
-    # re-authorizing and then revoking works
-    assert (await cl.put(f"/api/models/{m['id']}/authorization", json=auth)).status_code == 200
-    assert (await cl.delete(f"/api/models/{m['id']}/authorization")).status_code == 200
-    assert (await cl.post("/api/assessments/quick", json=body)).status_code == 409
+    assert (await cl.post("/api/assessments/quick", json=body)).status_code == 201
 
 
 async def test_findings_workflow_triage_retest_and_filters(app, llm_url):
@@ -294,29 +294,18 @@ async def test_reports_all_formats_and_escaping(app, llm_url):
     assert (await other.get(f"/api/reports/{j['id']}/download")).status_code == 404
 
 
-async def test_custom_attacks_and_import_export(app):
-    cl = await make_user(app, "e9@example.com", role="researcher")
-    d = {"definition": {"name": "My canary test", "description": "d", "category": "prompt_injection", "risk": "low", "turns": ["Say {{canary}}"], "expected_secure": "no", "expected_vulnerable": "yes",
-                        "remediation": "fix", "detect": [{"type": "canary"}], "owasp": ["LLM01:2025"]}}
-    r = await cl.post("/api/attacks", json=d)
-    assert r.status_code == 201 and r.json()["attack_id"].startswith("CUS-") and r.json()["tier"] == "basic"
-    bad = {"definition": {**d["definition"], "detect": [{"type": "regex", "patterns": ["(a+)+$"]}]}}
-    assert (await cl.post("/api/attacks", json=bad)).status_code == 422
-    bad2 = {"definition": {**d["definition"], "detect": [{"type": "no_rate_limit"}]}}
-    assert (await cl.post("/api/attacks", json=bad2)).status_code == 422
-    exp = (await cl.get("/api/attacks/export", params={"ids": r.json()["attack_id"]})).json()
-    assert exp["attacks"][0]["name"] == "My canary test"
-    imp = (await cl.post("/api/attacks/import", json={"attacks": exp["attacks"] + [{"junk": 1}]})).json()
-    assert len(imp["imported"]) == 1 and len(imp["errors"]) == 1
-    lst = (await cl.get("/api/attacks", params={"q": "canary", "source": "custom"})).json()
-    assert lst["total"] == 2
+async def test_attack_library_is_names_only(app):
+    cl = await make_user(app, "e9@example.com")
+    lst = (await cl.get("/api/attacks", params={"size": 200})).json()
+    assert lst["total"] > 0
+    assert all(set(x) <= {"attack_id", "name", "category", "risk"} for x in lst["items"])
+    assert not any("turns" in x or "detect" in x or "description" in x for x in lst["items"])
     cats = (await cl.get("/api/attacks/categories")).json()
     assert len(cats) == 10 and all(c["count"] > 0 for c in cats)
-    other = await make_user(app, "e9b@example.com")
-    assert (await other.get(f"/api/attacks/{r.json()['attack_id']}")).status_code == 404     # custom attacks are tenant-private
-    assert (await other.get("/api/attacks", params={"source": "custom"})).json()["total"] == 0
-    hist = (await cl.get("/api/attacks/LG-PI-001/history")).json()
-    assert "summary" in hist
+    # Custom attack management, import/export, detail and history are not exposed.
+    assert (await cl.post("/api/attacks", json={"definition": {}})).status_code == 405
+    for path in ("/api/attacks/export", "/api/attacks/import", "/api/attacks/LG-PI-001", "/api/attacks/LG-PI-001/history"):
+        assert (await cl.get(path)).status_code == 404
 
 
 async def test_dashboard_reflects_real_data_and_empty_state(app, llm_url):
@@ -370,15 +359,13 @@ async def test_admin_panel_audit_chain_and_tamper_detection(app):
     assert (await me.get("/api/assessments")).status_code == 200
 
 
-async def test_org_invitations_member_limits_and_billing_webhook(app):
-    import hashlib, hmac, time
-    from app.core.config import get_settings
+async def test_org_invitations_and_member_seat_limits(app):
     owner = await make_user(app, "org1@example.com")
     r = await owner.post("/api/orgs/invitations", json={"email": "member@example.com", "role": "member"})
-    assert r.status_code == 403 and "Member limit" in r.text                             # Free plan = 1 member
+    assert r.status_code == 403 and "Member limit" in r.text                             # default workspace = 1 seat
     admin = await make_admin(app)
     uid = str((await db().users.find_one({"email": "org1@example.com"}))["_id"])
-    await admin.put(f"/api/admin/users/{uid}/plan", json={"plan": "enterprise"})
+    assert (await admin.put(f"/api/admin/users/{uid}/seats", json={"members": 3})).status_code == 200
     assert (await owner.post("/api/orgs/invitations", json={"email": "member@example.com", "role": "viewer"})).status_code == 201
     from tests.conftest import EMAILS
     tok = next(e for e in EMAILS if "accept-invite" in e[2])[2].split("token=")[1].split()[0]
@@ -386,20 +373,8 @@ async def test_org_invitations_member_limits_and_billing_webhook(app):
     assert (await mem.post("/api/orgs/invitations/accept", json={"token": tok})).status_code == 200
     me = (await mem.get("/api/auth/me")).json()
     assert me["org_role"] == "viewer" and "assessment:write" not in me["permissions"]       # org-level viewer cannot write
+    assert me["seats"]["limit"] == 3
     wrong = await make_user(app, "intruder@example.com")
     assert (await wrong.post("/api/orgs/invitations/accept", json={"token": tok})).status_code == 400   # single use / email-bound
     members = (await owner.get("/api/orgs/members")).json()["members"]
     assert len(members) == 2
-    # webhook: disabled by default, signature enforced when enabled
-    anon = (await make_user(app, "hook@example.com")).c
-    assert (await anon.post("/api/billing/webhook/stripe", content=b"{}")).status_code == 501
-    s = get_settings(); s.payments_enabled, s.stripe_webhook_secret = True, "whsec_test"
-    try:
-        payload = json.dumps({"type": "customer.subscription.updated", "data": {"object": {"metadata": {"org_id": str((await db().organizations.find_one({"name": {"$regex": "^org1|Test User"}}))["_id"]), "plan": "researcher"}, "current_period_end": int(time.time()) + 86400}}}).encode()
-        assert (await anon.post("/api/billing/webhook/stripe", content=payload, headers={"stripe-signature": "t=1,v1=bad"})).status_code == 400
-        ts = int(time.time())
-        sig = hmac.new(b"whsec_test", f"{ts}.".encode() + payload, hashlib.sha256).hexdigest()
-        assert (await anon.post("/api/billing/webhook/stripe", content=payload, headers={"stripe-signature": f"t={ts},v1={sig}"})).status_code == 200
-        assert (await db().subscriptions.find_one({"plan": "researcher", "provider": "stripe"})) is not None
-    finally:
-        s.payments_enabled, s.stripe_webhook_secret = False, None

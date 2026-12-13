@@ -1,12 +1,16 @@
 from app.db import db
 from app.seed import ensure_platform_admin
-from tests.conftest import PW, Client, make_admin, make_user
+from tests.conftest import PW, Client, _create_admin_noclose, make_admin, make_user
 
 FOUNDER = "founder.zeroday@gmail.com"
 
 
 async def test_platform_owner_is_provisioned_and_protected(app):
-    founder = await make_user(app, FOUNDER, name="Platform Owner")
+    # The owner address is provisioned by the CLI/operator, never by public
+    # self-registration (see test_owner_email_cannot_be_self_registered).
+    await _create_admin_noclose(FOUNDER, "super_admin")
+    founder = Client(app)
+    assert (await founder.post("/api/auth/login", json={"email": FOUNDER, "password": PW})).status_code == 200
     me = await founder.get("/api/auth/me")
     assert me.status_code == 200, me.text
     assert me.json()["user"]["role"] == "super_admin"

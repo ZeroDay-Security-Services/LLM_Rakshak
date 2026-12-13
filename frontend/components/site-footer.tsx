@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { Mail } from "lucide-react";
-import { GithubIcon } from "@/components/github-icon";
 import { Logo } from "@/components/logo";
 
 export function SiteFooter() {
@@ -24,15 +23,6 @@ export function SiteFooter() {
           </div>
 
           <nav className="flex flex-wrap gap-x-6 gap-y-2 text-sm" aria-label="Footer">
-            <a
-              href="https://github.com/ZeroDay-Security-Services/LLM_Rakshak"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-2 text-muted-foreground transition-colors hover:text-foreground"
-            >
-              <GithubIcon className="h-4 w-4" />
-              Source code
-            </a>
             <Link href="/login" className="text-muted-foreground transition-colors hover:text-foreground">
               Sign in
             </Link>
@@ -42,9 +32,8 @@ export function SiteFooter() {
           </nav>
         </div>
 
-        <div className="mt-8 flex flex-col items-start justify-between gap-2 border-t pt-5 text-xs text-muted-foreground sm:flex-row sm:items-center">
+        <div className="mt-8 border-t pt-5 text-xs text-muted-foreground">
           <p>© {new Date().getFullYear()} ZeroDay Security Services. Built by Ishan Chowdhury.</p>
-          <p>Test only systems you own or are explicitly authorised to assess.</p>
         </div>
       </div>
     </footer>
