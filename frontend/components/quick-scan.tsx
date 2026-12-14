@@ -50,6 +50,7 @@ export function QuickScan({
 
   const model = useMemo(() => models.find((m) => m.id === target), [models, target]);
   const chosen = PRESETS.find((p) => p.key === preset) ?? PRESETS[1];
+  const providerBlocked = model?.last_test?.ok === false;
 
   async function run() {
     if (!model) return;
@@ -83,9 +84,10 @@ export function QuickScan({
             <h2 className="mt-1 text-lg font-semibold tracking-tight">Run a bounded assessment</h2>
             <p className="mt-1 max-w-xl text-sm leading-relaxed text-muted-foreground">Pick a saved target and scope. Every run enforces a request budget.</p>
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-success/25 bg-success/10 px-2.5 py-1 text-xs font-medium text-success">
-            <span className="h-1.5 w-1.5 rounded-full bg-success" aria-hidden />
-            Ready
+          <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium",
+            providerBlocked ? "border-warning/30 bg-warning/10 text-warning" : "border-success/25 bg-success/10 text-success")}>
+            <span className={cn("h-1.5 w-1.5 rounded-full", providerBlocked ? "bg-warning" : "bg-success")} aria-hidden />
+            {providerBlocked ? "Needs test" : "Ready"}
           </span>
         </div>
       </div>
@@ -150,11 +152,22 @@ export function QuickScan({
               <p className="mt-2 text-xs text-muted-foreground">Preset coverage controls whether advanced multi-turn and obfuscation modules are included. Intensity is configured separately.</p>
             </div>
 
+            {providerBlocked && (
+              <div role="alert" className="rounded-lg border border-warning/35 bg-warning/10 px-3.5 py-3 text-sm text-warning">
+                <p className="font-medium leading-relaxed">{model.last_test.reason || `Provider failure: ${model.last_test.status}`}</p>
+                <p className="mt-1 text-xs text-warning/90">{model.last_test.next_step}</p>
+                <p className="mt-1 text-xs text-warning/80">
+                  Scans are blocked until this target passes a connection check.{" "}
+                  <Link href="/models" className="font-semibold underline underline-offset-2 hover:no-underline">Go to Targets and check the connection</Link>.
+                </p>
+              </div>
+            )}
+
             <ErrorNote error={err} />
 
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-xs text-muted-foreground">Safety budget <span className="font-medium text-foreground">{chosen.budget.toLocaleString()}</span> requests · <span className="font-medium text-foreground">{chosen.coverage}</span></p>
-              <Button size="lg" loading={busy} onClick={run} className="min-w-36">
+              <Button size="lg" loading={busy} disabled={providerBlocked} onClick={run} className="min-w-36">
                 <Play className="h-4 w-4" />Run {chosen.label.toLowerCase()} scan
               </Button>
             </div>

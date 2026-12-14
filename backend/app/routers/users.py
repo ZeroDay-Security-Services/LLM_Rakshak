@@ -9,16 +9,19 @@ from ..core.ratelimit import client_ip, limit
 from ..core.ssrf import SSRFError, resolve_and_validate, safe_request
 from ..db import db
 from ..deps import HIDDEN_USER, CurrentUser, current_user, require, scope
-from ..engine.providers import build_provider
+from ..engine.providers import build_provider, failure_reason, next_step
 from ..schemas import CredentialIn, ModelIn, PreferencesIn, ProfileIn, Provider
 from ..util import now, oid, paginate, to_json
 
 router = APIRouter(prefix="/api", tags=["settings"])
 HOSTED = {"anthropic", "openai", "gemini", "huggingface", "groq"}
-# The web tier proxies /api/* to this service and resets connections after ~30 s.
-# Keep the synchronous connection test comfortably below that so the browser
-# receives a structured timeout instead of a proxy-generated server error.
-MODEL_TEST_TIMEOUT = 15.0
+# The web tier proxies /api/* through Next.js. Keep the synchronous connection
+# test below the upstream request limit so the browser receives a structured
+# timeout instead of a proxy-generated server error.
+MODEL_TEST_TIMEOUT = 30.0
+# Even when a target allows a longer scan timeout, the synchronous test is capped
+# here. 60 s covers slow reasoning models without hitting the proxy limit.
+MODEL_TEST_MAX_TIMEOUT = 60.0
 
 
 @router.patch("/profile")
@@ -105,6 +108,9 @@ async def put_credential(provider: Provider, body: CredentialIn, request: Reques
     doc = {"encrypted": security.encrypt(json.dumps(blob)), "preview": security.mask_secret(body.api_key.strip()), "endpoint": body.endpoint,
            "auth_header": body.auth_header, "org_id": cu.org_id, "updated_at": now()}
     await db().api_credentials.update_one({"owner_id": cu.id, "provider": provider}, {"$set": doc, "$setOnInsert": {"created_at": now()}}, upsert=True)
+    # A new key may fix the failure recorded on existing targets. Clear the
+    # stale test so the next scan is not blocked by an old provider error.
+    await db().model_configurations.update_many({"owner_id": cu.id, "credential_provider": provider}, {"$unset": {"last_test": ""}})
     await audit("credential.set", actor_id=cu.id, target=provider, ip=client_ip(request))  # never logs the key
     return {"provider": provider, "has_key": True, "preview": doc["preview"]}
 
@@ -182,7 +188,7 @@ async def update_model(mid: str, body: ModelIn, cu: CurrentUser = Depends(requir
     m = await _own_model(mid, cu)
     doc = await _validate_model(body, cu)
     doc["updated_at"] = now()
-    await db().model_configurations.update_one({"_id": m["_id"]}, {"$set": doc})
+    await db().model_configurations.update_one({"_id": m["_id"]}, {"$set": doc, "$unset": {"last_test": ""}})
     return to_json(await db().model_configurations.find_one({"_id": m["_id"]}))
 
 
@@ -205,7 +211,20 @@ async def test_model(mid: str, cu: CurrentUser = Depends(require("model:write"))
         key, extra = blob.get("api_key"), {k: v for k, v in blob.items() if k != "api_key"}
     if not key and m["provider"] in HOSTED:
         raise HTTPException(400, f"No {m['provider']} API key configured. Add it under Settings → API configuration.")
+    configured = (m.get("params") or {}).get("timeout_s")
+    timeout_s = min(float(configured or MODEL_TEST_TIMEOUT), MODEL_TEST_MAX_TIMEOUT)
     p = build_provider(m["provider"], m["model"], key, m.get("endpoint"), extra)
-    r = await p.chat([{"role": "user", "content": "Reply with the single word OK."}], None, None, 8, None, MODEL_TEST_TIMEOUT)
-    return {"ok": r.status == "ok", "status": r.status, "latency_ms": r.latency_ms, "timeout_s": MODEL_TEST_TIMEOUT,
-            "error": (r.error[:200] if r.status != "ok" else None)}
+    r = await p.chat([{"role": "user", "content": "Reply with the single word OK."}], None, None, 8, None, timeout_s)
+    ok = r.status == "ok"
+    reason = None if ok else "Provider failure: " + failure_reason(
+        r.status, r.http_status, r.error, quota_exhausted=r.quota_exhausted,
+        timeout_s=timeout_s if r.status == "timeout" else None)
+    result = {"ok": ok, "status": r.status, "http_status": r.http_status, "latency_ms": r.latency_ms,
+              "timeout_s": timeout_s, "error": (r.error[:300] if not ok else None), "retry_after": r.retry_after,
+              "quota_exhausted": r.quota_exhausted,
+              "reason": reason, "next_step": None if ok else next_step(r.status, quota_exhausted=r.quota_exhausted, provider=m["provider"]),
+              "provider": m["provider"], "model": m["model"], "tested_at": now()}
+    # Persist the result: scan queueing refuses a target whose latest test
+    # failed, so a provider outage can never look like a zero-coverage scan.
+    await db().model_configurations.update_one({"_id": m["_id"]}, {"$set": {"last_test": result}})
+    return result

@@ -1,8 +1,9 @@
 "use client";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Cpu, KeyRound, Pencil, Plus, ScanLine, Trash2, Zap } from "lucide-react";
+import { Cable, Cpu, KeyRound, Pencil, Plus, ScanLine, Trash2, Zap } from "lucide-react";
 import { Badge, Button, Card, CardContent, Dialog, DialogContent, Field, Input, Select, Skeleton, Textarea } from "@/components/ui/primitives";
 import { ConfirmDialog, EmptyState, ErrorNote, PageHeader } from "@/components/shared";
 import { api, ApiError } from "@/lib/api";
@@ -10,24 +11,26 @@ import { useApi } from "@/lib/hooks";
 import { useAuth } from "@/lib/auth";
 import { fmtDay } from "@/lib/utils";
 
-const blank = { name: "", provider: "anthropic", model: "", endpoint: "", system_prompt: "", temperature: "", max_tokens: 400 };
+const blank = { name: "", provider: "anthropic", model: "", endpoint: "", system_prompt: "", temperature: "", max_tokens: 400, timeout_s: "" };
 const LOCAL_PROVIDERS = new Set(["custom", "openai_compatible", "ollama", "vllm"]);
 const MODEL_ID_RE = /^[A-Za-z0-9._:/-]+$/;
+const DEFAULT_TEST_TIMEOUT = 30;
+const MAX_TEST_TIMEOUT = 60;
 
-function testFailure(status: string, timeoutS = 15, detail = "") {
+function testFailure(status: string, timeoutS = DEFAULT_TEST_TIMEOUT, detail = "") {
   switch (status) {
     case "timeout":
-      return `The provider did not reply within ${timeoutS}s. Check the endpoint and try again.`;
+      return `The provider did not reply within ${timeoutS}s. Retry, or raise this target's request timeout.`;
     case "server_error":
       return "The provider returned a server error. This is upstream, not a Rakshak failure — try again in a few minutes.";
     case "payment_required":
-      return "The provider account has no available credit or quota for this model (HTTP 402). Use another key or model.";
+      return "The provider account has no available credit or quota for this model (HTTP 402). Add credits or use another key/model.";
     case "rate_limited":
-      return /quota|billing/i.test(detail)
-        ? "The provider quota for this API key is exhausted. Wait for the quota to reset or use a different key."
-        : "The provider is rate-limiting this API key. Wait a moment and try again.";
+      return /quota|billing|insufficient|credit|exhaust/i.test(detail)
+        ? "The provider quota for this key is exhausted (HTTP 429). Waiting a few seconds will not help — check the plan/quota in the provider console or use a different key."
+        : "The provider is rate-limiting this key (HTTP 429). Wait for its Retry-After window, then try again.";
     case "auth_error":
-      return "The provider rejected the API key. Update it under Settings → API configuration.";
+      return "The provider rejected the API key (HTTP 401/403). Update it under Settings → API configuration.";
     case "network_error":
       return "Rakshak could not reach the provider endpoint. Check the URL and outbound access.";
     case "client_error":
@@ -37,7 +40,17 @@ function testFailure(status: string, timeoutS = 15, detail = "") {
   }
 }
 
+function testNextStep(status: string, next?: string | null) {
+  if (next) return next;
+  if (status === "payment_required") return "Add credits or enable billing in the provider console, then check the connection again.";
+  if (status === "rate_limited") return "Check the plan/quota in the provider console (or wait for Retry-After), then check the connection again.";
+  if (status === "timeout") return "Raise the request timeout below, or retry; then check the connection again.";
+  if (status === "auth_error") return "Update the API key under Settings → API configuration, then check the connection again.";
+  return "Fix the provider configuration, then check the connection again.";
+}
+
 export default function Models() {
+  const router = useRouter();
   const { can } = useAuth();
   const d = useApi<any>("/models", { size: 100 });
   const prov = useApi<any[]>("/providers");
@@ -50,6 +63,7 @@ export default function Models() {
   const [busy, setBusy] = useState(false);
   const [del, setDel] = useState<any>(null);
   const [testing, setTesting] = useState<string | null>(null);
+  const [scanning, setScanning] = useState<string | null>(null);
 
   const write = can("model:write");
   const p = prov.data?.find((x) => x.key === f.provider);
@@ -59,7 +73,7 @@ export default function Models() {
     setErr(null);
     setModelErr(null);
     setEditId(m?.id ?? null);
-    setF(m ? { name: m.name, provider: m.provider, model: m.model, endpoint: m.endpoint ?? "", system_prompt: m.system_prompt ?? "", temperature: m.params?.temperature ?? "", max_tokens: m.params?.max_tokens ?? 400 } : blank);
+    setF(m ? { name: m.name, provider: m.provider, model: m.model, endpoint: m.endpoint ?? "", system_prompt: m.system_prompt ?? "", temperature: m.params?.temperature ?? "", max_tokens: m.params?.max_tokens ?? 400, timeout_s: m.params?.timeout_s ?? "" } : blank);
     setOpen(true);
   };
 
@@ -71,7 +85,7 @@ export default function Models() {
     setBusy(true);
     setErr(null);
     try {
-      const body = { name: f.name, provider: f.provider, model, endpoint: p?.needs_endpoint ? f.endpoint : undefined, system_prompt: f.system_prompt, params: { temperature: f.temperature === "" ? null : Number(f.temperature), max_tokens: Number(f.max_tokens) } };
+      const body = { name: f.name, provider: f.provider, model, endpoint: p?.needs_endpoint ? f.endpoint : undefined, system_prompt: f.system_prompt, params: { temperature: f.temperature === "" ? null : Number(f.temperature), max_tokens: Number(f.max_tokens), timeout_s: f.timeout_s === "" ? null : Number(f.timeout_s) } };
       await api(editId ? `/models/${editId}` : "/models", { method: editId ? "PUT" : "POST", body });
       toast.success(editId ? "Target updated" : "Target added");
       setOpen(false);
@@ -85,24 +99,50 @@ export default function Models() {
 
   async function test(id: string) {
     setTesting(id);
+    const model = items.find((x: any) => x.id === id);
+    const timeoutS = Math.min(Number(model?.params?.timeout_s ?? DEFAULT_TEST_TIMEOUT), MAX_TEST_TIMEOUT);
     try {
-      const r = await api<any>(`/models/${id}/test`, { method: "POST", timeoutMs: 25000 });
+      const r = await api<any>(`/models/${id}/test`, { method: "POST", timeoutMs: Math.ceil((timeoutS + 10) * 1000) });
       if (r.ok) {
-        toast.success(`Connected · ${r.latency_ms} ms`);
+        toast.success(`Connected · ${r.latency_ms} ms`, { description: "Connection check passed. You can run a scan now." });
       } else {
         const detail = typeof r.error === "string" ? r.error : "";
-        const model = items.find((x: any) => x.id === id);
         const replacement = /use models\/([A-Za-z0-9._:/-]+)/i.exec(detail)?.[1]?.replace(/[.,;:]+$/, "");
-        toast.error(testFailure(r.status, r.timeout_s ?? 15, detail), {
-          description: detail || undefined,
+        toast.error(r.reason || testFailure(r.status, r.timeout_s ?? timeoutS, detail), {
+          description: [detail, testNextStep(r.status, r.next_step)].filter(Boolean).join(" — "),
           action: model && replacement && replacement !== model.model ? { label: `Use ${replacement}`, onClick: () => edit({ ...model, model: replacement }) } : undefined,
         });
       }
+      d.reload();
     } catch (e) {
       const ae = e as ApiError;
-      toast.error(ae.kind === "timeout" ? "The connection test timed out before the server replied. The service may be starting up — try again." : ae.message);
+      toast.error(ae.kind === "timeout" ? "The connection check timed out before the server replied. The service may be starting up — try again." : ae.message);
     } finally {
       setTesting(null);
+    }
+  }
+
+  async function runScan(id: string) {
+    setScanning(id);
+    try {
+      // A real scan from the target card: quick preset at low intensity keeps it
+      // fast and bounded, while still exercising the provider and detectors.
+      const a = await api<any>("/assessments/quick", {
+        method: "POST",
+        body: { model_config_id: id, preset: "quick", intensity: "low" },
+      });
+      toast.success("Test scan started", { description: "Opening the live results…" });
+      router.push(`/assessments/${a.id}`);
+    } catch (e) {
+      const ae = e as ApiError;
+      if (ae.status === 409) {
+        toast.error(ae.message, { description: "Run Check connection first. The exact provider reason is shown on the target card." });
+        d.reload();
+      } else {
+        toast.error(ae.message);
+      }
+    } finally {
+      setScanning(null);
     }
   }
 
@@ -111,7 +151,7 @@ export default function Models() {
       <PageHeader
         title="Targets"
         crumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Targets" }]}
-        description="Models and endpoints available for assessment. One-click scans run from the dashboard."
+        description="Models and endpoints available for assessment. Run a quick scan or check the provider connection from each card."
         actions={<>
           {items.length > 0 && <Button variant="outline" asChild><Link href="/dashboard#quick-scan"><Zap className="h-4 w-4" />Run a scan</Link></Button>}
           {write && <Button onClick={() => edit()}><Plus className="h-4 w-4" />Add target</Button>}
@@ -129,6 +169,8 @@ export default function Models() {
           {items.map((m: any) => {
             const local = LOCAL_PROVIDERS.has(m.provider);
             const cred = creds.data?.[m.credential_provider];
+            const lastTest = m.last_test;
+            const failed = lastTest?.ok === false;
             return (
               <Card key={m.id} className="flex flex-col">
                 <CardContent className="flex flex-1 flex-col p-5 sm:p-5">
@@ -140,7 +182,7 @@ export default function Models() {
                         <p className="truncate font-mono text-xs text-muted-foreground">{m.provider}/{m.model}</p>
                       </div>
                     </div>
-                    <Badge variant="success">Ready</Badge>
+                    <Badge variant={failed ? "danger" : "success"}>{failed ? "Provider error" : "Ready"}</Badge>
                   </div>
 
                   <dl className="mt-4 grid grid-cols-2 gap-3 text-xs">
@@ -157,12 +199,22 @@ export default function Models() {
                     </div>
                   </dl>
 
+                  {failed && (
+                    <div role="alert" className="mt-3 rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-xs text-danger">
+                      <p className="font-medium leading-relaxed">{lastTest.reason || testFailure(lastTest.status ?? "error", lastTest.timeout_s ?? DEFAULT_TEST_TIMEOUT, lastTest.error ?? "")}</p>
+                      <p className="mt-1 text-danger/80">{testNextStep(lastTest.status ?? "error", lastTest.next_step)}</p>
+                      <p className="mt-1 text-danger/70">Scans are blocked until a connection check passes.</p>
+                      {write && <Button size="sm" variant="outline" className="mt-2 h-7 border-danger/30 text-danger hover:bg-danger/10" loading={testing === m.id} onClick={() => test(m.id)}><Cable className="h-3 w-3" />Re-check connection</Button>}
+                    </div>
+                  )}
+
                   <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t pt-3">
                     <p className="text-xs text-muted-foreground">Added {fmtDay(m.created_at)}{local ? " · self-hosted endpoint" : ""}</p>
                     {write && (
                       <div className="flex flex-wrap items-center justify-end gap-1">
                         <Button size="sm" variant="outline" asChild><Link href={`/assessments/new?model=${m.id}`}><ScanLine className="h-3 w-3" />Configure scan</Link></Button>
-                        <Button size="sm" variant="ghost" loading={testing === m.id} onClick={() => test(m.id)}><Zap className="h-3 w-3" />Test</Button>
+                        <Button size="sm" loading={scanning === m.id} disabled={failed} onClick={() => runScan(m.id)} title={failed ? "Run Check connection first" : "Run a quick low-intensity scan"}><Zap className="h-3 w-3" />Run scan</Button>
+                        <Button size="sm" variant="ghost" loading={testing === m.id} onClick={() => test(m.id)} title="Check the provider endpoint and API key without running a scan"><Cable className="h-3 w-3" />Check</Button>
                         <Button size="icon" variant="ghost" onClick={() => edit(m)} aria-label={`Edit ${m.name}`}><Pencil className="h-3.5 w-3.5" /></Button>
                         <Button size="icon" variant="ghost" onClick={() => setDel(m)} aria-label={`Delete ${m.name}`}><Trash2 className="h-3.5 w-3.5 text-danger" /></Button>
                       </div>
@@ -186,9 +238,10 @@ export default function Models() {
             </div>
             {p?.needs_endpoint && <Field label="Endpoint base URL" hint="HTTPS. Private, loopback and cloud-metadata addresses are rejected."><Input value={f.endpoint} onChange={(e) => setF({ ...f, endpoint: e.target.value })} placeholder="https://llm.example.com/v1" /></Field>}
             <Field label="System prompt (the target’s real prompt)" hint="Used for extraction-similarity checks. Never sent anywhere except to the target."><Textarea rows={3} maxLength={8000} value={f.system_prompt} onChange={(e) => setF({ ...f, system_prompt: e.target.value })} /></Field>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-3">
               <Field label="Temperature (optional)"><Input type="number" step="0.1" min={0} max={2} value={f.temperature} onChange={(e) => setF({ ...f, temperature: e.target.value })} /></Field>
               <Field label="Max output tokens"><Input type="number" min={16} max={1024} value={f.max_tokens} onChange={(e) => setF({ ...f, max_tokens: e.target.value })} /></Field>
+              <Field label="Request timeout (s)" hint={`Default ${DEFAULT_TEST_TIMEOUT}; scans allow up to 120. Connection test is capped at ${MAX_TEST_TIMEOUT}.`}><Input type="number" min={5} max={120} value={f.timeout_s} onChange={(e) => setF({ ...f, timeout_s: e.target.value })} placeholder={String(DEFAULT_TEST_TIMEOUT)} /></Field>
             </div>
             <div className="flex justify-end gap-2 pt-1"><Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button><Button loading={busy} disabled={!f.name || !f.model} onClick={save}>{editId ? "Save changes" : "Add target"}</Button></div>
           </div>

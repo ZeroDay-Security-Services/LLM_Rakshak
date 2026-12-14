@@ -23,7 +23,7 @@ async def test_model_connection_test_reports_latency(app, llm_url):
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["ok"] is True and body["status"] == "ok" and body["error"] is None
-    assert body["latency_ms"] >= 0 and body["timeout_s"] == 15.0
+    assert body["latency_ms"] >= 0 and body["timeout_s"] == 30.0
 
 
 async def test_model_connection_test_bounds_slow_provider(app, llm_url, monkeypatch):

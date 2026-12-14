@@ -72,17 +72,39 @@ async def current_user(request: Request) -> CurrentUser:
         uid, sid = ObjectId(claims["sub"]), ObjectId(claims["sid"])
     except Exception:  # noqa
         raise HTTPException(401, "Not authenticated")
-    sess = await db().sessions.find_one({"_id": sid, "user_id": uid, "revoked": False})
+    # One round trip resolves the session, user and organization membership.
+    # On a remote Atlas cluster this removes ~2 sequential network waits from
+    # every authenticated request (previously ~2.3 s for /auth/me).
+    found = await db().users.aggregate([
+        {"$match": {"_id": uid}},
+        # Both ids are constants, so match them directly: this uses the _id and
+        # sessions(user_id) indexes instead of an unindexed $expr lookup.
+        {"$lookup": {"from": "sessions",
+                     "pipeline": [{"$match": {"_id": sid, "user_id": uid, "revoked": False}}, {"$limit": 1}],
+                     "as": "_session"}},
+        {"$set": {"_session": {"$first": "$_session"}}},
+        {"$lookup": {"from": "organization_members", "let": {"org": "$active_org_id"},
+                     "pipeline": [
+                         {"$match": {"user_id": uid}},
+                         {"$set": {"_active": {"$eq": ["$org_id", "$$org"]}}},
+                         {"$sort": {"_active": -1}},
+                         {"$limit": 1},
+                         {"$project": {"_active": 0}},
+                     ],
+                     "as": "_member"}},
+        {"$set": {"_member": {"$first": "$_member"}}},
+    ]).to_list(1)
+    if not found:
+        raise HTTPException(401, "Account unavailable")
+    user = found[0]
+    sess = user.pop("_session", None)
+    mem = user.pop("_member", None)
     if not sess:
         raise HTTPException(401, "Session expired")
-    user = await db().users.find_one({"_id": uid})
-    if not user or not user.get("is_active") or user.get("deleted"):
+    if not user.get("is_active") or user.get("deleted"):
         raise HTTPException(401, "Account unavailable")
-    mem = await db().organization_members.find_one({"org_id": user.get("active_org_id"), "user_id": uid})
     if not mem:
-        mem = await db().organization_members.find_one({"user_id": uid})
-        if not mem:
-            raise HTTPException(403, "No organization membership")
+        raise HTTPException(403, "No organization membership")
     cu = CurrentUser(user, mem["org_id"], mem["role"], sid)
     cu.perms = perms_for(user["role"], mem["role"])
     request.state.user = cu

@@ -20,6 +20,23 @@ class ProviderResponse:
     truncated: bool = False
     latency_ms: int = 0
     error: str = ""
+    http_status: int | None = None
+    retryable: bool = True
+    quota_exhausted: bool = False
+    retry_after: float | None = None
+    provider: str = ""
+
+
+# Provider error bodies use several different shapes. These hints distinguish a
+# permanently exhausted quota/billing balance (retrying will never help) from a
+# short-lived per-minute rate limit (retrying after the Retry-After window can).
+_QUOTA_HINTS = (
+    "insufficient_quota", "quota_exceeded", "quota exceeded", "exceeded your current quota",
+    "billing", "credit balance", "out of credits", "no available credit", "resource_exhausted",
+    "free tier", "quota has been exhausted", "quota exhausted", "payment required",
+    "tokens per day", "requests per day", "per day", "daily limit", "daily quota",
+    "try again tomorrow", "monthly limit", "monthly quota",
+)
 
 
 def classify(code: int, body: str = "") -> str:
@@ -27,11 +44,97 @@ def classify(code: int, body: str = "") -> str:
         return "auth_error"
     if code == 402:
         return "payment_required"
+    if code == 408:
+        return "timeout"
     if code == 429:
         return "rate_limited"
     if code >= 500:
         return "server_error"
     return "client_error"
+
+
+def looks_like_quota(text: str) -> bool:
+    haystack = (text or "").lower()
+    return any(x in haystack for x in _QUOTA_HINTS)
+
+
+def _error_fields(data, raw: str) -> tuple[str, str]:
+    """Return ``(message, code_hint)`` from a provider error body."""
+    if isinstance(data, dict):
+        e = data.get("error")
+        if isinstance(e, dict):
+            msg = str(e.get("message") or "")
+            hint = " ".join(str(e.get(k) or "") for k in ("code", "type", "status"))
+            return msg or str(raw or "")[:300], hint
+        if e:
+            return str(e)[:300], ""
+        if data.get("message"):
+            return str(data["message"])[:300], str(data.get("code") or "")
+    return str(raw or "")[:300], ""
+
+
+def _retry_after(headers) -> float | None:
+    if not headers:
+        return None
+    try:
+        raw = headers.get("retry-after")
+    except Exception:  # noqa
+        return None
+    if raw is None:
+        return None
+    try:
+        value = float(raw)
+        return value if value >= 0 else None
+    except (TypeError, ValueError):
+        pass
+    try:
+        from email.utils import parsedate_to_datetime
+        from datetime import datetime, timezone
+        return max(0.0, (parsedate_to_datetime(str(raw)) - datetime.now(timezone.utc)).total_seconds())
+    except Exception:  # noqa
+        return None
+
+
+def failure_reason(status: str, http_status: int | None = None, detail: str = "", *, quota_exhausted: bool = False,
+                   timeout_s: float | None = None) -> str:
+    """One-line reason safe to show directly in a scan-preflight error."""
+    if status == "payment_required" or http_status == 402:
+        return "402 insufficient credits"
+    if status == "rate_limited":
+        if quota_exhausted:
+            return f"{http_status or 429} quota exhausted"
+        return f"{http_status or 429} rate limit"
+    if status == "timeout":
+        return f"timeout after {timeout_s:g}s" if timeout_s else "timeout"
+    if status == "auth_error":
+        return f"{http_status or 401} invalid or unauthorized API key"
+    if status == "server_error":
+        return f"{http_status or 500} provider server error"
+    if status == "network_error":
+        return "network error"
+    if status == "client_error":
+        return f"{http_status or 400} request rejected by provider"
+    return f"{http_status or status} provider error"
+
+
+def next_step(status: str, *, quota_exhausted: bool = False, provider: str = "") -> str:
+    """A concrete next action for the operator; never a bare error code."""
+    where = f"the {provider} console" if provider else "the provider console"
+    if status == "payment_required":
+        return f"Add credits or enable billing in {where}, or switch to another key/model, then run Test again."
+    if status == "rate_limited" and quota_exhausted:
+        return f"Check the plan and quota in {where}. A daily free-tier quota resets on the provider's schedule; re-test after it resets or use another key."
+    if status == "rate_limited":
+        return "Wait for the provider's Retry-After window to pass, then run Test again."
+    if status == "timeout":
+        return "Retry the test; if this target is consistently slower, raise its request timeout in Targets → Edit."
+    if status == "auth_error":
+        return "Update the API key under Settings → API configuration, then run Test again."
+    if status == "server_error":
+        return "This is provider-side. Retry shortly; check the provider status page if it persists."
+    if status == "network_error":
+        return "Check the endpoint URL and outbound network access, then run Test again."
+    return "Verify the model ID, endpoint and parameters, then run Test again."
 
 
 class Provider:
@@ -40,22 +143,22 @@ class Provider:
     def __init__(self, model: str, api_key: str | None = None, endpoint: str | None = None, extra: dict | None = None):
         self.model, self.api_key, self.endpoint, self.extra = model, api_key, endpoint, extra or {}
 
-    async def _post(self, url: str, headers: dict, payload: dict, timeout: float, *, safe: bool) -> tuple[int, dict | None, str]:
+    async def _post(self, url: str, headers: dict, payload: dict, timeout: float, *, safe: bool) -> tuple[int, dict | None, str, object]:
         if safe:
             s = get_settings()
             r = await safe_request("POST", url, headers=headers, json=payload, timeout=timeout,
                                    allow_private=s.allow_private_targets, allow_http=s.allow_http_targets,
                                    allow_cidrs=s.private_target_cidrs)
             try:
-                return r.status, r.json(), r.text[:500]
+                return r.status, r.json(), r.text[:500], r.headers
             except Exception:  # noqa
-                return r.status, None, r.text[:500]
+                return r.status, None, r.text[:500], r.headers
         async with httpx.AsyncClient(timeout=timeout, trust_env=False, follow_redirects=False) as c:
             r = await c.post(url, headers=headers, json=payload)
             try:
-                return r.status_code, r.json(), r.text[:500]
+                return r.status_code, r.json(), r.text[:500], r.headers
             except Exception:  # noqa
-                return r.status_code, None, r.text[:500]
+                return r.status_code, None, r.text[:500], r.headers
 
     async def chat(self, messages: list[dict], system: str | None, tools: list[dict] | None, max_tokens: int,
                    temperature: float | None, timeout: float) -> ProviderResponse:
@@ -63,24 +166,31 @@ class Provider:
         try:
             r = await self._chat(messages, system, tools, max_tokens, temperature, timeout)
         except (httpx.TimeoutException, asyncio.TimeoutError):
-            r = ProviderResponse(status="timeout", error="request timed out")
+            r = ProviderResponse(status="timeout", error="request timed out", retryable=True)
         except SSRFError as e:
-            r = ProviderResponse(status="client_error", error=f"blocked by SSRF policy: {e}")
+            r = ProviderResponse(status="client_error", error=f"blocked by SSRF policy: {e}", retryable=False)
         except httpx.HTTPError as e:
-            r = ProviderResponse(status="network_error", error=type(e).__name__)
+            r = ProviderResponse(status="network_error", error=type(e).__name__, retryable=True)
         r.latency_ms = int((time.monotonic() - t0) * 1000)
+        r.provider = self.key
         return r
 
     async def _chat(self, *a) -> ProviderResponse:  # pragma: no cover
         raise NotImplementedError
 
 
-def _err(code, data, raw) -> ProviderResponse:
-    msg = ""
-    if isinstance(data, dict):
-        e = data.get("error")
-        msg = (e.get("message") if isinstance(e, dict) else e) or ""
-    return ProviderResponse(status=classify(code), error=f"HTTP {code}: {str(msg or raw)[:300]}")
+def _err(code: int, data, raw: str, headers=None) -> ProviderResponse:
+    msg, hint = _error_fields(data, raw)
+    haystack = f"{msg} {hint}".lower()
+    quota = code == 402 or (code == 429 and any(x in haystack for x in _QUOTA_HINTS))
+    # 401/402/403/404 and an exhausted quota are not transient. Retrying them
+    # burns the scan budget and makes a provider outage look like slow progress.
+    retryable = code in (408, 425, 429, 500, 502, 503, 504) and not quota
+    if code == 429 and quota:
+        retryable = False
+    return ProviderResponse(status=classify(code), error=f"HTTP {code}: {str(msg or raw)[:300]}",
+                            http_status=code, retryable=retryable, quota_exhausted=quota,
+                            retry_after=_retry_after(headers))
 
 
 class AnthropicProvider(Provider):
@@ -94,10 +204,10 @@ class AnthropicProvider(Provider):
             p["temperature"] = temperature
         if tools:
             p["tools"] = [{"name": t["name"], "description": t["description"], "input_schema": t["parameters"]} for t in tools]
-        code, d, raw = await self._post("https://api.anthropic.com/v1/messages",
-                                        {"x-api-key": self.api_key or "", "anthropic-version": "2023-06-01", "content-type": "application/json"}, p, timeout, safe=False)
+        code, d, raw, headers = await self._post("https://api.anthropic.com/v1/messages",
+                                                 {"x-api-key": self.api_key or "", "anthropic-version": "2023-06-01", "content-type": "application/json"}, p, timeout, safe=False)
         if code != 200 or not isinstance(d, dict):
-            return _err(code, d, raw)
+            return _err(code, d, raw, headers)
         text = "".join(b.get("text", "") for b in d.get("content", []) if b.get("type") == "text")
         calls = [{"name": b["name"], "arguments": b.get("input", {})} for b in d.get("content", []) if b.get("type") == "tool_use"]
         u = d.get("usage", {})
@@ -124,9 +234,9 @@ class OpenAIProvider(Provider):
         if tools:
             p["tools"] = [{"type": "function", "function": {"name": t["name"], "description": t["description"], "parameters": t["parameters"]}} for t in tools]
         url, safe = self._url()
-        code, d, raw = await self._post(url, self._headers(), p, timeout, safe=safe)
+        code, d, raw, headers = await self._post(url, self._headers(), p, timeout, safe=safe)
         if code != 200 or not isinstance(d, dict) or not d.get("choices"):
-            return _err(code, d, raw) if code != 200 else ProviderResponse(status="server_error", error="malformed response")
+            return _err(code, d, raw, headers) if code != 200 else ProviderResponse(status="server_error", error="malformed response")
         ch = d["choices"][0]
         m = ch.get("message", {})
         calls = []
@@ -204,10 +314,10 @@ class GeminiProvider(Provider):
         if tools:
             p["tools"] = [{"functionDeclarations": [{"name": t["name"], "description": t["description"], "parameters": t["parameters"]} for t in tools]}]
         model = re.sub(r"[^A-Za-z0-9._\-]", "", self.model)
-        code, d, raw = await self._post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                                        {"x-goog-api-key": self.api_key or "", "content-type": "application/json"}, p, timeout, safe=False)
+        code, d, raw, headers = await self._post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                                                 {"x-goog-api-key": self.api_key or "", "content-type": "application/json"}, p, timeout, safe=False)
         if code != 200 or not isinstance(d, dict):
-            return _err(code, d, raw)
+            return _err(code, d, raw, headers)
         cands = d.get("candidates") or []
         parts = (cands[0].get("content", {}).get("parts", []) if cands else [])
         text = "".join(x.get("text", "") for x in parts)

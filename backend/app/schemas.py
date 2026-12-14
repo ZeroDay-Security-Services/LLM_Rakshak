@@ -80,6 +80,9 @@ class CredentialIn(BaseModel):
 class ModelParams(BaseModel):
     temperature: float | None = Field(default=None, ge=0, le=2)
     max_tokens: int = Field(default=400, ge=16, le=1024)
+    # Per-target provider timeout. None keeps the previous behaviour (the
+    # connection test default or the assessment's own limits.timeout).
+    timeout_s: float | None = Field(default=None, ge=5, le=120)
 
 
 class ModelIn(BaseModel):

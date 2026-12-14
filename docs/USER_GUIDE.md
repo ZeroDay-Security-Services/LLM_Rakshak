@@ -38,7 +38,8 @@ Owners/admins can invite by email and change roles. A viewer cannot write, even 
    - exact model ID;
    - optional system prompt and parameters (temperature, max output tokens);
    - credential.
-4. Use **Test connection**. A failure usually means a wrong model ID, missing key, quota, or a blocked private address.
+4. Click **Check** to verify the provider connection. A failure usually means a wrong model ID, missing key, quota, or a blocked private address. The result is saved on the target and blocks scans until it passes.
+5. Click **Run scan** for a one-click quick assessment, or **Configure scan** to choose the preset, intensity and budgets yourself.
 
 Credentials are encrypted and masked. They are never shown again in full.
 

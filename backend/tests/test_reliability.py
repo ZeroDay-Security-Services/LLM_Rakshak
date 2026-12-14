@@ -3,6 +3,8 @@ import ipaddress
 from datetime import timedelta
 
 import pytest
+from fastapi import HTTPException
+from starlette.requests import Request
 
 from app import config_store, jobs
 from app.audit import _h, audit, verify_chain
@@ -10,6 +12,34 @@ from app.core import ratelimit, ssrf
 from app.core.config import get_settings
 from app.db import db
 from app.util import now
+
+
+async def test_rate_limit_repairs_a_counter_that_lost_its_ttl():
+    """A stale counter without expiry must not block tests forever."""
+    r = ratelimit.get_redis()
+    key = "stuck-ttl"
+    await r.delete(f"rl:{key}")
+    await r.set(f"rl:{key}", 1)
+    assert await r.ttl(f"rl:{key}") == -1
+    ok, retry = await ratelimit.hit(key, 10, 60)
+    assert ok is True and retry > 0
+    ttl = await r.ttl(f"rl:{key}")
+    assert 0 < ttl <= 60, "the counter must gain an expiry instead of staying forever"
+
+
+async def test_rate_limit_store_outage_is_503_not_a_fake_429(monkeypatch):
+    class Down:
+        async def eval(self, *a, **k):
+            raise ConnectionError("redis down")
+
+    monkeypatch.setattr(ratelimit, "get_redis", lambda: Down())
+    monkeypatch.setattr(get_settings(), "rate_limit_fail_closed", True)
+    dep = ratelimit.limit("modeltest", 20, 600).dependency
+    req = Request({"type": "http", "method": "POST", "path": "/", "headers": [], "client": ("127.0.0.1", 1234)})
+    with pytest.raises(HTTPException) as exc:
+        await dep(req)
+    assert exc.value.status_code == 503
+    assert "Rate-limit storage is unavailable" in exc.value.detail
 
 
 async def test_rate_limit_fails_closed_when_redis_is_down(monkeypatch):

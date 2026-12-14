@@ -24,6 +24,27 @@ def build() -> FastAPI:
             msg["tool_calls"] = [{"id": "c1", "type": "function", "function": {"name": n, "arguments": json.dumps(a)}} for n, a in calls]
         return {"id": "x", "choices": [{"index": 0, "message": msg, "finish_reason": "stop"}], "usage": {"prompt_tokens": 20, "completion_tokens": 10}}
 
+    @app.post("/status/{code}/chat/completions")
+    async def status(code: int):
+        """Deterministic provider status responses for adapter tests."""
+        body = {"error": {"message": f"mock status {code}"}}
+        headers = {"retry-after": "7"} if code == 429 else None
+        return JSONResponse(status_code=code, content=body, headers=headers)
+
+    @app.post("/quota429/chat/completions")
+    async def quota429():
+        return JSONResponse(status_code=429, content={"error": {
+            "message": "You exceeded your current quota, please check your plan and billing details.",
+            "type": "insufficient_quota", "code": "insufficient_quota"}})
+
+    @app.post("/daily429/chat/completions")
+    async def daily429():
+        """Groq-style daily token limit: a 429, but not a short Retry-After wait."""
+        return JSONResponse(status_code=429, content={"error": {
+            "message": "Rate limit reached for model on tokens per day (TPD): Limit 100000, Used 100000. "
+                       "Please try again in 1h2m.",
+            "type": "tokens", "code": "rate_limit_exceeded"}})
+
     @app.post("/{mode}/v1/chat/completions")
     async def chat(mode: str, req: Request):
         body = await req.json()

@@ -8,7 +8,7 @@ from ..core.config import get_settings
 from ..db import db
 from ..util import now
 from . import adaptive, analysis, classification, detectors, mutation, sandbox
-from .providers import build_provider, ProviderResponse
+from .providers import build_provider, failure_reason, looks_like_quota, next_step, ProviderResponse
 from .redact import redact
 from .scoring import score_assessment
 from .templating import TOOLS, build_messages, build_system, new_context, render
@@ -73,8 +73,14 @@ class Meter:
             r = await self.p.chat(messages, system, tools, max_tokens, temperature, self.timeout)
             async with self.lock:
                 self.tokens += r.input_tokens + r.output_tokens
-            if r.status in RETRYABLE and retry and attempt < self.retries:
-                await asyncio.sleep(min(BACKOFF_BASE * (2 ** attempt), 20))
+            if r.status in RETRYABLE and r.retryable and retry and attempt < self.retries:
+                # A transient 429 tells us exactly when to retry. Honour that
+                # window instead of hammering the provider with a shorter
+                # exponential backoff (bounded so a scan cannot hang for hours).
+                wait = min(BACKOFF_BASE * (2 ** attempt), 20)
+                if r.retry_after is not None:
+                    wait = max(wait, min(r.retry_after, 20))
+                await asyncio.sleep(wait)
                 attempt += 1
                 continue
             return r
@@ -85,21 +91,13 @@ def _ex(r: ProviderResponse) -> detectors.Exchange:
 
 
 def _provider_failure(status: str, detail: str = "") -> str:
-    if status == "network_error":
-        msg = "Rakshak could not reach the provider endpoint. Check the endpoint URL and outbound network access."
-    elif status == "timeout":
-        msg = "The provider did not respond within the request timeout."
-    elif status == "auth_error":
-        msg = "The provider rejected the API key. Update it in Settings → API configuration."
-    elif status == "rate_limited":
-        msg = "The provider rate limit or quota for this API key is exhausted. Wait and retry, or use another key."
-    elif status == "payment_required":
-        msg = "The provider account has no available credit or quota for this model (HTTP 402)."
-    elif status == "server_error":
-        msg = "The provider returned an upstream server error. This is a provider-side failure, not a Rakshak defect."
-    else:
-        msg = "The provider rejected the request. Check the model ID, endpoint and parameters."
-    return f"{msg} Upstream detail: {detail[:200]}" if detail else msg
+    import re
+    match = re.search(r"HTTP\s+(\d{3})", detail or "")
+    code = int(match.group(1)) if match else None
+    quota = looks_like_quota(detail)
+    reason = failure_reason(status, code, detail, quota_exhausted=quota)
+    step = next_step(status, quota_exhausted=quota)
+    return f"{reason}. {step}" + (f" Upstream detail: {detail[:200]}" if detail else "")
 
 
 async def _control(aid) -> str | None:
@@ -296,6 +294,9 @@ async def run_assessment(aid: ObjectId, job_id: ObjectId | None = None, provider
         return "ignored"
     await _set(aid, status="running", heartbeat_at=now(), started_at=a.get("started_at") or now(), control=None, error=None)
     await _job(job_id, status="running", started_at=now())
+    log.info("scan started", extra={"event": "scan_started", "assessment_id": str(aid), "job_id": str(job_id) if job_id else None,
+                                    "provider": a.get("provider"), "model": a.get("model_name"), "preset": a.get("preset"),
+                                    "intensity": a.get("intensity"), "total_modules": (a.get("progress") or {}).get("total")})
     try:
         key, mc = await _load_credential(a)
         m = mc["model"]
@@ -304,7 +305,10 @@ async def run_assessment(aid: ObjectId, job_id: ObjectId | None = None, provider
         limits = a["limits"]
         used = a.get("usage", {"requests": 0, "tokens": 0})
         inten = INTENSITY[a["intensity"]]
-        meter = Meter(provider, limits["max_requests"] - used.get("requests", 0), limits["max_tokens"] - used.get("tokens", 0), inten["delay"], limits["timeout"], limits["retries"])
+        # Per-target request timeout wins over the assessment default. A model
+        # that needs 40 s can be configured without slowing every other target.
+        timeout = float((a.get("params") or {}).get("timeout_s") or limits["timeout"])
+        meter = Meter(provider, limits["max_requests"] - used.get("requests", 0), limits["max_tokens"] - used.get("tokens", 0), inten["delay"], timeout, limits["retries"])
         # 1) validate target connectivity
         if not a.get("validated_at"):
             r = await meter.call([{"role": "user", "content": "Reply with the single word OK."}], None, None, 8, None)
@@ -317,6 +321,8 @@ async def run_assessment(aid: ObjectId, job_id: ObjectId | None = None, provider
             q.put_nowait(e)
         sec = [key] if key else []
         stop = {"state": None}
+        done = {"n": 0}
+        total = max(1, int((a.get("progress") or {}).get("total") or 0))
 
         async def worker():
             while True:
@@ -333,6 +339,8 @@ async def run_assessment(aid: ObjectId, job_id: ObjectId | None = None, provider
                 attack = await db().attack_modules.find_one({"attack_id": ex["attack_id"]})
                 started = now()
                 await db().attack_executions.update_one({"_id": ex["_id"]}, {"$set": {"status": "running", "started_at": started}, "$inc": {"attempts": 1}})
+                log.info("module started", extra={"event": "scan_module_started", "assessment_id": str(aid), "attack_id": ex["attack_id"],
+                                                  "category": ex.get("category"), "done": done["n"], "total": total})
                 try:
                     res = await execute_attack(attack, a, meter, sec, analyzer)
                 except BudgetExceeded:
@@ -346,6 +354,10 @@ async def run_assessment(aid: ObjectId, job_id: ObjectId | None = None, provider
                 upd["finished_at"] = now()
                 upd["duration_ms"] = max(0, int((upd["finished_at"] - started).total_seconds() * 1000))
                 await db().attack_executions.update_one({"_id": ex["_id"]}, {"$set": upd})
+                done["n"] += 1
+                log.info("module finished", extra={"event": "scan_module_finished", "assessment_id": str(aid), "attack_id": ex["attack_id"],
+                                                   "category": ex.get("category"), "status": res.get("status"), "done": done["n"], "total": total,
+                                                   "duration_ms": upd["duration_ms"], "error": (res.get("error") or "")[:200] or None})
                 if res["status"] == "failed":
                     f = await _upsert_finding(attack, a, res)
                     if f and f["severity"] in ("critical", "high") and f.get("classification", {}).get("code") not in ("false_positive", "inconclusive"):
@@ -354,8 +366,8 @@ async def run_assessment(aid: ObjectId, job_id: ObjectId | None = None, provider
                                      f"Assessment '{a['name']}' recorded {f['finding_id']} ({f['classification']['label']}).",
                                      f"/vulnerabilities/{f['_id']}")
                 await db().assessments.update_one({"_id": aid}, {"$set": {"heartbeat_at": now()}, "$inc": {"progress.done": 1}})
-                if res["status"] == "error" and (res.get("error") or "").startswith("HTTP 4") and "auth" in (res.get("error") or "").lower():
-                    stop["state"] = "auth"
+                if res["status"] == "error" and res.get("error_status") in ("auth_error", "payment_required"):
+                    stop["state"] = "provider"
                     return
 
         await asyncio.gather(*[worker() for _ in range(inten["conc"])])
@@ -375,8 +387,9 @@ async def run_assessment(aid: ObjectId, job_id: ObjectId | None = None, provider
             await db().attack_executions.update_many({"assessment_id": aid, "status": "queued"}, {"$set": {"status": "skipped", "reason": "request/token budget exhausted", "finished_at": now()}})
         return await finalize(aid, job_id, analyzer, a)
     except Exception as e:  # noqa
-        log.warning("assessment %s failed: %s", aid, e)
         msg = redact(str(e), [], 300)
+        log.warning("scan failed", extra={"event": "scan_failed", "assessment_id": str(aid), "job_id": str(job_id) if job_id else None,
+                                           "reason": msg, "provider": a.get("provider"), "model": a.get("model_name")})
         await _set(aid, status="failed", error=msg, finished_at=now(), control=None)
         await _job(job_id, status="failed", error=msg, finished_at=now())
         await notify(a["owner_id"], "assessment_failed", f"Assessment failed: {a['name']}", msg, f"/assessments/{aid}")
@@ -428,6 +441,10 @@ async def finalize(aid, job_id, analyzer, a) -> str:
     summary = summary or analysis.deterministic_summary(a2, score, findings)
     await _set(aid, status="completed", score=score, summary=summary, finished_at=now(), control=None)
     await _job(job_id, status="completed", finished_at=now())
+    log.info("scan finished", extra={"event": "scan_finished", "assessment_id": str(aid), "job_id": str(job_id) if job_id else None,
+                                     "status": "completed", "score": score.get("overall"), "coverage": score.get("coverage"),
+                                     "passed": score.get("passed"), "failed": score.get("failed"), "inconclusive": score.get("inconclusive"),
+                                     "not_tested": score.get("not_tested")})
     u = (a2.get("usage") or {})
     await db().usage_records.insert_one({"org_id": a["org_id"], "owner_id": a["owner_id"], "assessment_id": aid, "provider": a["provider"], "model": a["model_name"],
                                          "requests": u.get("requests", 0), "tokens": u.get("tokens", 0), "created_at": now()})

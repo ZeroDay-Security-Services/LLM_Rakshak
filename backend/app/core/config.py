@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     refresh_ttl_days: int = 14
     refresh_abs_ttl_days: int = 30
     task_backend: str = "celery"  # celery | inline
+    # Fail startup when celery is configured but Redis/a worker is unreachable.
+    # false = warn and use inline execution so scans still run.
+    task_backend_strict: bool = False
     allow_private_targets: bool = False  # never default on; metadata IPs stay blocked
     # Comma-separated CIDRs. When set, only these private ranges are reachable
     # even if private targets are enabled. Empty means no private range.

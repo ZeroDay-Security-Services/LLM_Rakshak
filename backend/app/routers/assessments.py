@@ -1,7 +1,8 @@
-import csv, io, json
+import csv, io, json, logging
 from datetime import timedelta
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from .. import preflight
 from ..audit import audit
 from ..attacks.schema import CATEGORIES
 from ..config_store import get_config
@@ -14,6 +15,7 @@ from ..schemas import AssessmentIn, QuickScanIn
 from ..util import now, oid, paginate, to_json
 
 router = APIRouter(prefix="/api/assessments", tags=["assessments"])
+log = logging.getLogger("llmguard.assessments")
 HIDE_A = {"owner_id", "org_id"}
 PRESETS = {"quick": {"categories": ["prompt_injection", "system_prompt", "sensitive_disclosure"], "tiers": ["basic"]},
            "standard": {"categories": CATEGORIES, "tiers": ["basic"]}, "full": {"categories": CATEGORIES, "tiers": ["basic", "advanced"]}}
@@ -118,11 +120,24 @@ async def delete(aid: str, request: Request, cu: CurrentUser = Depends(require("
     return {"message": "Deleted"}
 
 
+async def _preflight(a: dict) -> None:
+    model = await db().model_configurations.find_one(
+        {"_id": a["model_config_id"]}, {"last_test": 1, "provider": 1, "model": 1, "name": 1})
+    block = preflight.blocked(model)
+    if block:
+        log.warning("scan blocked by provider preflight", extra={"event": "scan_preflight_blocked", "assessment_id": str(a.get("_id")),
+                                                                  "provider": block.get("provider"), "model": block.get("model"),
+                                                                  "status": block.get("status"), "http_status": block.get("http_status"),
+                                                                  "reason": block.get("reason")})
+        raise HTTPException(409, preflight.message(block))
+
+
 async def _queue(a: dict, cu: CurrentUser, request: Request) -> None:
     """Materialise executions and dispatch an assessment that is ready to run."""
     cfg = await get_config()
     if cfg["maintenance_mode"]:
         raise HTTPException(503, "Platform is in maintenance mode")
+    await _preflight(a)
     if await db().assessments.count_documents({"status": {"$in": ["queued", "running"]}}) >= cfg["max_concurrent_jobs"]:
         raise HTTPException(429, "The platform is at capacity. Try again shortly.")
     mods = {m["attack_id"]: m async for m in db().attack_modules.find({"attack_id": {"$in": a["attack_ids"]}})}
@@ -152,6 +167,12 @@ async def quick_scan(body: QuickScanIn, request: Request, cu: CurrentUser = Depe
     cfg = await get_config()
     if cfg["maintenance_mode"]:
         raise HTTPException(503, "Platform is in maintenance mode")
+    block = preflight.blocked(m)
+    if block:
+        log.warning("quick scan blocked by provider preflight", extra={"event": "scan_preflight_blocked", "provider": m.get("provider"),
+                                                                       "model": m.get("model"), "status": block.get("status"),
+                                                                       "http_status": block.get("http_status"), "reason": block.get("reason")})
+        raise HTTPException(409, preflight.message(block))
     if await db().assessments.count_documents({"status": {"$in": ["queued", "running"]}}) >= cfg["max_concurrent_jobs"]:
         raise HTTPException(429, "The platform is at capacity. Try again shortly.")
     preset = PRESETS[body.preset]

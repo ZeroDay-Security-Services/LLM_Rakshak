@@ -1,4 +1,4 @@
-import asyncio, json, logging, sys, time, uuid
+import asyncio, json, logging, os, sys, time, uuid
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -13,14 +13,20 @@ from .db import close_db, db, ensure_indexes, init_db
 from .seed import seed
 
 log = logging.getLogger("llmguard.main")
+_STD_FIELDS = set(logging.makeLogRecord({}).__dict__)
 
 
 class JsonFormatter(logging.Formatter):
     def format(self, r):
         d = {"ts": self.formatTime(r), "level": r.levelname, "logger": r.name, "msg": r.getMessage()}
+        # Structured fields passed with extra={...} are emitted at the top level
+        # so Render's log viewer can filter on event, assessment_id and reason.
+        for k, v in r.__dict__.items():
+            if k not in _STD_FIELDS and not k.startswith("_"):
+                d[k] = v
         if r.exc_info:
             d["exc"] = self.formatException(r.exc_info)
-        return json.dumps(d)
+        return json.dumps(d, default=str)
 
 
 def setup_logging():
@@ -35,6 +41,8 @@ def setup_logging():
 async def lifespan(app: FastAPI):
     setup_logging()
     s = get_settings()
+    log.info("api starting", extra={"event": "startup", "env": s.env, "web_concurrency": os.environ.get("WEB_CONCURRENCY", "1"),
+                                    "port": os.environ.get("PORT", "8000")})
     if s.is_prod and not s.cookie_secure:
         raise RuntimeError("COOKIE_SECURE must be true in production")
     if s.allow_private_targets:
@@ -42,9 +50,11 @@ async def lifespan(app: FastAPI):
         log.warning("private target access is ENABLED; allow-list=%s",
                     ", ".join(str(n) for n in nets) if nets else "ALL private addresses (no CIDR list configured)")
     await init_db()
-    await ensure_indexes()
-    await seed()
-    await jobs.recover()
+    # Index creation and attack seeding are independent; running them together
+    # shortens cold start so Render detects the port and the health check sooner.
+    await asyncio.gather(ensure_indexes(), seed())
+    await jobs.resolve_backend()
+    await jobs.recover(startup=True)
     stop = asyncio.Event()
 
     async def reaper():
@@ -58,6 +68,8 @@ async def lifespan(app: FastAPI):
                     log.exception("scan reaper failed")
 
     task = asyncio.create_task(reaper())
+    log.info("api ready", extra={"event": "ready", "task_backend": jobs.backend_info().get("resolved"),
+                                 "redis_status": "up" if jobs.backend_info().get("redis") else "down"})
     try:
         yield
     finally:
@@ -117,11 +129,17 @@ def create_app() -> FastAPI:
         logging.getLogger("llmguard").exception("unhandled error")
         return JSONResponse({"detail": "Internal server error"}, status_code=500)
 
+    @app.get("/", include_in_schema=False)
+    async def root():
+        """Render port detection and uptime checks get a fast 200 here."""
+        return {"service": "ZeroDay's LLM Rakshak API", "status": "ok", "health": "/api/health"}
+
     @app.get("/api/health")
     async def health():
+        info = jobs.backend_info()
         try:
             await db().command("ping")
-            return {"status": "ok"}
+            return {"status": "ok", "task_backend": info.get("resolved"), "redis": "up" if info.get("redis") else "down"}
         except Exception:  # noqa
             return JSONResponse({"status": "unavailable"}, status_code=503)
 

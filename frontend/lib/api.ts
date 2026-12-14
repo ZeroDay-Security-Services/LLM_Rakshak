@@ -127,7 +127,7 @@ function messageForStatus(status: number, detail: string, headers: Headers, path
     case 503:
     case 504:
       return {
-        message: "The server is starting up or temporarily unavailable. Please try again in a moment.",
+        message: detail || "The server is starting up or temporarily unavailable. Please try again in a moment.",
         kind: "unavailable",
       };
     default:
