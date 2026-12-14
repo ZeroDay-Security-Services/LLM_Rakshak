@@ -139,7 +139,8 @@ def create_app() -> FastAPI:
         info = jobs.backend_info()
         try:
             await db().command("ping")
-            return {"status": "ok", "task_backend": info.get("resolved"), "redis": "up" if info.get("redis") else "down"}
+            return {"status": "ok", "task_backend": info.get("resolved"), "redis": "up" if info.get("redis") else "down",
+                    "commit": (os.environ.get("RENDER_GIT_COMMIT") or "")[:12] or None}
         except Exception:  # noqa
             return JSONResponse({"status": "unavailable"}, status_code=503)
 

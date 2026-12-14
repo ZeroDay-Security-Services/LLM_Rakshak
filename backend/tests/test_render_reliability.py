@@ -49,6 +49,28 @@ async def test_failed_model_test_persists_and_blocks_zero_coverage_scan(app, llm
     assert await db().assessment_jobs.count_documents({"assessment_id": ObjectId(m["id"])}) == 0
 
 
+async def test_failed_validation_still_records_the_provider_request(app, llm_url):
+    """A 401 during target validation must be counted, not shown as 0 requests."""
+    cl = await make_user(app, "render-early-usage@example.com")
+    r = await cl.post("/api/models", json={
+        "name": "unauthorized-target", "provider": "custom", "model": "mock-1",
+        "endpoint": f"{llm_url}/status/401", "system_prompt": "",
+    })
+    assert r.status_code == 201, r.text
+    m = r.json()
+
+    q = await cl.post("/api/assessments/quick", json={"model_config_id": m["id"], "preset": "quick", "intensity": "low"})
+    assert q.status_code == 201, q.text
+    aid = q.json()["id"]
+    await jobs.wait_inline()
+
+    a = (await cl.get(f"/api/assessments/{aid}")).json()
+    assert a["status"] == "failed", a
+    assert "401" in a["error"] and "invalid or unauthorized API key" in a["error"], a["error"]
+    assert a["usage"]["requests"] == 1, "the failed validation call must count against the request budget"
+    assert a["usage"]["tokens"] == 0
+
+
 async def test_quota_429_is_specific_and_not_retried_on_scan(app, llm_url):
     cl = await make_user(app, "render-quota@example.com")
     r = await cl.post("/api/models", json={

@@ -121,20 +121,20 @@ def next_step(status: str, *, quota_exhausted: bool = False, provider: str = "")
     """A concrete next action for the operator; never a bare error code."""
     where = f"the {provider} console" if provider else "the provider console"
     if status == "payment_required":
-        return f"Add credits or enable billing in {where}, or switch to another key/model, then run Test again."
+        return f"Add credits or enable billing in {where}, or switch to another key/model, then check the connection again."
     if status == "rate_limited" and quota_exhausted:
         return f"Check the plan and quota in {where}. A daily free-tier quota resets on the provider's schedule; re-test after it resets or use another key."
     if status == "rate_limited":
-        return "Wait for the provider's Retry-After window to pass, then run Test again."
+        return "Wait for the provider's Retry-After window to pass, then check the connection again."
     if status == "timeout":
-        return "Retry the test; if this target is consistently slower, raise its request timeout in Targets → Edit."
+        return "Retry the connection check; if this target is consistently slower, raise its request timeout in Targets → Edit."
     if status == "auth_error":
-        return "Update the API key under Settings → API configuration, then run Test again."
+        return "Update the API key under Settings → API configuration, then check the connection again."
     if status == "server_error":
         return "This is provider-side. Retry shortly; check the provider status page if it persists."
     if status == "network_error":
-        return "Check the endpoint URL and outbound network access, then run Test again."
-    return "Verify the model ID, endpoint and parameters, then run Test again."
+        return "Check the endpoint URL and outbound network access, then check the connection again."
+    return "Verify the model ID, endpoint and parameters, then check the connection again."
 
 
 class Provider:

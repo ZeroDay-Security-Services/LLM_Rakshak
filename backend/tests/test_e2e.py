@@ -173,6 +173,16 @@ async def test_pause_resume_cancel_lifecycle(app, llm_url):
         if p["status"] == "running" and p["finished"] >= 2:
             break
         await asyncio.sleep(0.1)
+    # Usage must be visible while the scan is still running, not only at the end.
+    for _ in range(100):
+        live = (await cl.get(f"/api/assessments/{aid}/progress")).json()
+        if live["status"] != "running" or (live.get("usage") or {}).get("requests", 0) > 0:
+            break
+        await asyncio.sleep(0.05)
+    assert live["status"] == "running", live
+    assert live["usage"]["requests"] > 0, "live usage was not persisted during the scan"
+    assert live["usage"]["tokens"] > 0, "live token usage was not persisted during the scan"
+    assert live["usage"]["requests"] <= live["limits"]["max_requests"]
     assert (await cl.post(f"/api/assessments/{aid}/pause")).json()["status"] == "pausing"
     await jobs.wait_inline()
     a = (await cl.get(f"/api/assessments/{aid}")).json()

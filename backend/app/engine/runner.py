@@ -297,13 +297,20 @@ async def run_assessment(aid: ObjectId, job_id: ObjectId | None = None, provider
     log.info("scan started", extra={"event": "scan_started", "assessment_id": str(aid), "job_id": str(job_id) if job_id else None,
                                     "provider": a.get("provider"), "model": a.get("model_name"), "preset": a.get("preset"),
                                     "intensity": a.get("intensity"), "total_modules": (a.get("progress") or {}).get("total")})
+    used = a.get("usage") or {"requests": 0, "tokens": 0}
+    # Usage is persisted as an absolute total (previous runs + this run) while
+    # modules run. Using $inc only at the end left the live page at 0 until the
+    # scan finished, which made a running scan look like it was not calling the
+    # provider.
+    base_requests = int(used.get("requests", 0) or 0)
+    base_tokens = int(used.get("tokens", 0) or 0)
+    meter = None
     try:
         key, mc = await _load_credential(a)
         m = mc["model"]
         provider = provider_override or build_provider(m["provider"], m["model"], key, m.get("endpoint"), mc["extra"])
         analyzer = analyzer_override or await get_analyzer(a)
         limits = a["limits"]
-        used = a.get("usage", {"requests": 0, "tokens": 0})
         inten = INTENSITY[a["intensity"]]
         # Per-target request timeout wins over the assessment default. A model
         # that needs 40 s can be configured without slowing every other target.
@@ -365,13 +372,22 @@ async def run_assessment(aid: ObjectId, job_id: ObjectId | None = None, provider
                                      f"{f['severity'].title()} finding: {attack['name']}",
                                      f"Assessment '{a['name']}' recorded {f['finding_id']} ({f['classification']['label']}).",
                                      f"/vulnerabilities/{f['_id']}")
-                await db().assessments.update_one({"_id": aid}, {"$set": {"heartbeat_at": now()}, "$inc": {"progress.done": 1}})
+                await db().assessments.update_one({"_id": aid}, {"$set": {
+                    "heartbeat_at": now(),
+                    "usage.requests": base_requests + meter.requests,
+                    "usage.tokens": base_tokens + meter.tokens,
+                }, "$inc": {"progress.done": 1}})
                 if res["status"] == "error" and res.get("error_status") in ("auth_error", "payment_required"):
                     stop["state"] = "provider"
                     return
 
         await asyncio.gather(*[worker() for _ in range(inten["conc"])])
-        await db().assessments.update_one({"_id": aid}, {"$inc": {"usage.requests": meter.requests, "usage.tokens": meter.tokens}})
+        # Final exact total for completed, paused, cancelled and budget-stopped
+        # scans. Module-level writes can briefly lag under concurrency.
+        await db().assessments.update_one({"_id": aid}, {"$set": {
+            "usage.requests": base_requests + meter.requests,
+            "usage.tokens": base_tokens + meter.tokens,
+        }})
         st = stop["state"]
         if st == "pause":
             await _set(aid, status="paused", control=None)
@@ -388,6 +404,16 @@ async def run_assessment(aid: ObjectId, job_id: ObjectId | None = None, provider
         return await finalize(aid, job_id, analyzer, a)
     except Exception as e:  # noqa
         msg = redact(str(e), [], 300)
+        # A validation/auth failure still consumed provider requests. Keep the
+        # budget and the live counter honest even when the run fails early.
+        if meter is not None:
+            try:
+                await db().assessments.update_one({"_id": aid}, {"$set": {
+                    "usage.requests": base_requests + meter.requests,
+                    "usage.tokens": base_tokens + meter.tokens,
+                }})
+            except Exception:  # noqa
+                log.exception("could not persist usage after a failed scan")
         log.warning("scan failed", extra={"event": "scan_failed", "assessment_id": str(aid), "job_id": str(job_id) if job_id else None,
                                            "reason": msg, "provider": a.get("provider"), "model": a.get("model_name")})
         await _set(aid, status="failed", error=msg, finished_at=now(), control=None)

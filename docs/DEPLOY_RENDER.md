@@ -154,6 +154,9 @@ curl -i https://<api>.onrender.com/                 # 200 {"status":"ok",...}
 curl -i https://<api>.onrender.com/api/health       # 200, database reachable
 ```
 
+`/api/health` includes `task_backend`, `redis`, and the deployed `commit`
+(Render's `RENDER_GIT_COMMIT`), so you can confirm which image is live.
+
 Then, in the app:
 
 1. Add a provider key under **Settings → API configuration**.
@@ -192,6 +195,7 @@ provider status and reason.
 | Health check fails at boot | startup exception or Atlas unreachable | read the `startup`/`exc` log line; verify `MONGODB_URI` and Atlas IP access |
 | `task_backend_unavailable` warning | `TASK_BACKEND=celery` but no worker/Redis | set `TASK_BACKEND=inline` or start the worker + Key Value |
 | Scan queued but never starts | Celery broker has no worker | the reaper fails it after three attempts; check worker logs |
+| Requests used stays 0 while tests finish | old image that persisted usage only at the end | redeploy the current image; live usage now updates after every module |
 | Scan interrupted after 15 min | free-tier spin-down | expected; start it again, or upgrade for always-on |
 | All targets show quota/limit errors | provider free quota/credits exhausted | check each provider console; 402 and `insufficient_quota`/daily 429 need billing, a plan reset, or another key |
 | All requests return 503 “Rate-limit storage is unavailable” | missing/unreachable Key Value or wrong `LLMGUARD_REDIS_URL` | create a free Key Value in the same region, use its internal URL, redeploy |
