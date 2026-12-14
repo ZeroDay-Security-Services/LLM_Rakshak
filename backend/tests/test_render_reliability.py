@@ -166,6 +166,39 @@ async def test_transient_429_waits_for_retry_after(monkeypatch):
     assert elapsed >= 0.23, "a transient 429 must honour the provider's Retry-After window"
 
 
+_GROQ_RPM_429 = (
+    "Rate limit reached for model `openai/gpt-oss-120b` in organization `org_1` service tier `on_demand` "
+    "on requests per minute (RPM): Limit 10, Used 10, Requested 1. Please try again in 5.9s. "
+    "Upgrade to Dev Tier today: https://console.groq.com/settings/billing"
+)
+
+
+async def test_per_minute_429_is_retried_and_not_a_quota(monkeypatch):
+    """Groq RPM errors carry a billing link. That must not look like a dead quota."""
+    from app.engine.providers import _err, looks_like_quota
+
+    assert looks_like_quota(_GROQ_RPM_429) is False
+    assert looks_like_quota("You exceeded your current quota, please check your plan and billing details.") is True
+
+    class Rpm:
+        key = "groq"
+
+        def __init__(self):
+            self.calls = 0
+
+        async def chat(self, *a, **k):
+            self.calls += 1
+            return _err(429, {"error": {"message": _GROQ_RPM_429, "type": "tokens", "code": "rate_limit_exceeded"}}, "", {"retry-after": "0"})
+
+    monkeypatch.setattr(runner_mod, "BACKOFF_BASE", 0.01)
+    p = Rpm()
+    meter = Meter(p, 10, 1000, 0, 5, 1)
+    out = await meter.call([{"role": "user", "content": "OK"}], None, None, 8, None)
+    assert out.quota_exhausted is False and out.retryable is True
+    assert out.status == "rate_limited" and p.calls == 2, "a per-minute 429 must be retried, not treated as an exhausted quota"
+    assert meter.delay >= 1.0, "a 429 must slow the rest of the run"
+
+
 @pytest.mark.parametrize("code,expected,retryable", [
     (401, "auth_error", False),
     (402, "payment_required", False),

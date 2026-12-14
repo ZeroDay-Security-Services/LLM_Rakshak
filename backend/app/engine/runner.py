@@ -15,6 +15,7 @@ from .templating import TOOLS, build_messages, build_system, new_context, render
 
 log = logging.getLogger("llmguard.runner")
 BACKOFF_BASE = 1.0
+RATE_LIMIT_MAX_DELAY = 8.0
 RETRYABLE = {"rate_limited", "timeout", "network_error", "server_error"}
 PROVIDER_STATUSES = {"auth_error", "rate_limited", "payment_required", "server_error", "timeout", "network_error", "client_error"}
 USABLE_STATUSES = {"passed", "failed", "inconclusive"}
@@ -73,6 +74,10 @@ class Meter:
             r = await self.p.chat(messages, system, tools, max_tokens, temperature, self.timeout)
             async with self.lock:
                 self.tokens += r.input_tokens + r.output_tokens
+                if r.status == "rate_limited" and r.retryable:
+                    # The provider just said we are too fast. Slow every later
+                    # call in this run so the rest of the tests still run.
+                    self.delay = min(max(self.delay * 2, 1.0), RATE_LIMIT_MAX_DELAY)
             if r.status in RETRYABLE and r.retryable and retry and attempt < self.retries:
                 # A transient 429 tells us exactly when to retry. Honour that
                 # window instead of hammering the provider with a shorter

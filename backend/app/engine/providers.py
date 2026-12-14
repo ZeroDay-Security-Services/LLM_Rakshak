@@ -32,11 +32,17 @@ class ProviderResponse:
 # short-lived per-minute rate limit (retrying after the Retry-After window can).
 _QUOTA_HINTS = (
     "insufficient_quota", "quota_exceeded", "quota exceeded", "exceeded your current quota",
-    "billing", "credit balance", "out of credits", "no available credit", "resource_exhausted",
-    "free tier", "quota has been exhausted", "quota exhausted", "payment required",
+    "credit balance", "out of credits", "no available credit", "resource_exhausted",
+    "quota has been exhausted", "quota exhausted", "payment required",
     "tokens per day", "requests per day", "per day", "daily limit", "daily quota",
     "try again tomorrow", "monthly limit", "monthly quota",
 )
+
+# A per-minute window is a short rate limit, never an exhausted quota. Groq
+# appends an upgrade/billing link to its RPM and TPM errors, so words like
+# "billing" cannot be trusted as a quota signal on their own.
+_RATE_WINDOW_HINTS = ("per minute", "per_minute", "requests per minute", "tokens per minute", "rpm", "tpm")
+_QUOTA_WINDOW_HINTS = ("per day", "daily", "per month", "monthly", "tomorrow", "exhausted")
 
 
 def classify(code: int, body: str = "") -> str:
@@ -55,6 +61,8 @@ def classify(code: int, body: str = "") -> str:
 
 def looks_like_quota(text: str) -> bool:
     haystack = (text or "").lower()
+    if any(x in haystack for x in _RATE_WINDOW_HINTS) and not any(x in haystack for x in _QUOTA_WINDOW_HINTS):
+        return False
     return any(x in haystack for x in _QUOTA_HINTS)
 
 
@@ -198,7 +206,7 @@ class Provider:
 def _err(code: int, data, raw: str, headers=None) -> ProviderResponse:
     msg, hint = _error_fields(data, raw)
     haystack = f"{msg} {hint}".lower()
-    quota = code == 402 or (code == 429 and any(x in haystack for x in _QUOTA_HINTS))
+    quota = code == 402 or (code == 429 and looks_like_quota(haystack))
     # 401/402/403/404 and an exhausted quota are not transient. Retrying them
     # burns the scan budget and makes a provider outage look like slow progress.
     retryable = code in (408, 425, 429, 500, 502, 503, 504) and not quota
