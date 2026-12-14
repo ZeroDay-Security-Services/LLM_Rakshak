@@ -36,6 +36,13 @@ def grade(score: float | None) -> str:
     return "Strong" if score >= 90 else "Good" if score >= 75 else "Fair" if score >= 60 else "Weak" if score >= 40 else "Poor"
 
 
+SEVERITY_ALIASES = {"info": "info", "informational": "info", "critical": "critical", "high": "high", "medium": "medium", "low": "low"}
+
+
+def _severity_key(value) -> str | None:
+    return SEVERITY_ALIASES.get(str(value or "").strip().lower())
+
+
 def _classification(e: dict, findings: dict[str, dict] | None) -> dict:
     f = (findings or {}).get(e.get("attack_id")) or {}
     c = f.get("classification") or {}
@@ -71,8 +78,9 @@ def score_assessment(executions: list[dict], findings: list[dict] | None = None)
             conf = e.get("confidence", 0.8)
             c["tested"] += 1; c["failed"] += 1; c["wt"] += w; c["fw"] += w * conf * factor; confs.append(conf)
             cls_counts[code] = cls_counts.get(code, 0) + 1
-            if code not in ("false_positive", "inconclusive"):
-                sev[eff_sev] = sev.get(eff_sev, 0) + 1
+            key = _severity_key(eff_sev)
+            if code not in ("false_positive", "inconclusive") and key:
+                sev[key] = sev.get(key, 0) + 1
             scope = (fmap.get(e.get("attack_id")) or {}).get("classification", {}).get("impact_scope", "model")
             scopes[scope] = scopes.get(scope, 0) + 1
             if code in CAP_CLASSIFICATIONS and eff_sev in dict(CAPS) and conf >= 0.7:
@@ -83,6 +91,19 @@ def score_assessment(executions: list[dict], findings: list[dict] | None = None)
             c["error"] += 1
         else:
             c["not_tested"] += 1
+    # The risk table tells the reader how many findings to expect in the
+    # Findings tab. Count the recorded findings directly so the two views can
+    # never disagree, and accept the provider spellings (info/informational,
+    # any case) instead of silently dropping them into a key nobody renders.
+    if findings:
+        sev = {k: 0 for k in SEV_W}
+        for f in findings:
+            code = (f.get("classification") or {}).get("code")
+            if code in ("false_positive", "inconclusive"):
+                continue
+            key = _severity_key(f.get("severity"))
+            if key:
+                sev[key] += 1
     out_cats = {}
     tw = ws = 0.0
     for k, c in cats.items():
