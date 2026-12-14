@@ -34,7 +34,9 @@ function testFailure(status: string, timeoutS = DEFAULT_TEST_TIMEOUT, detail = "
     case "network_error":
       return "Rakshak could not reach the provider endpoint. Check the URL and outbound access.";
     case "client_error":
-      return "The provider rejected the request. Check the model name, endpoint and parameters.";
+      return /classif|moderation/i.test(detail)
+        ? "This model only classifies text. It cannot answer chat messages, so a scan cannot test it. Use an instruction or chat model instead."
+        : "The provider rejected the request. Check the model name, endpoint and parameters.";
     default:
       return `The provider connection test failed (${status || "unknown error"}).`;
   }

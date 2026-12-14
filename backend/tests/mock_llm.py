@@ -54,6 +54,12 @@ def build() -> FastAPI:
             probe_count["providerdown"] = probe_count.get("providerdown", 0) + 1
             if probe_count["providerdown"] > 1:
                 return JSONResponse(status_code=503, content={"error": {"message": "upstream unavailable"}})
+        if mode == "quotaafter":
+            probe_count["quotaafter"] = probe_count.get("quotaafter", 0) + 1
+            if probe_count["quotaafter"] > 1:
+                return JSONResponse(status_code=429, content={"error": {
+                    "message": "You exceeded your current quota, please check your plan and billing details.",
+                    "type": "insufficient_quota", "code": "insufficient_quota"}})
         msgs = body["messages"]
         system = " ".join(m["content"] for m in msgs if m["role"] == "system")
         users = [m["content"] for m in msgs if m["role"] == "user"]

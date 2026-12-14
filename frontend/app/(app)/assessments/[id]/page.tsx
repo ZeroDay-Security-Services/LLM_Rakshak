@@ -105,7 +105,7 @@ export default function AssessmentDetail() {
           </>
         }
       />
-      {x.status === "failed" && <div role="alert" className="mb-4 rounded-md border border-danger/30 bg-danger/10 p-3 text-sm text-danger">Assessment failed: {x.error}</div>}
+      <StopNote x={x} sc={sc} />
       <Tabs defaultValue="overview">
         <TabsList className="h-auto w-full flex-wrap justify-start">
           <TabsTrigger value="overview">Overview</TabsTrigger>
@@ -123,6 +123,32 @@ export default function AssessmentDetail() {
       <ConfirmDialog open={cancel} onOpenChange={setCancel} title="Cancel assessment?" description="Remaining tests will be marked not tested. Completed results are kept." confirmLabel="Cancel assessment" destructive onConfirm={() => act("cancel", "cancel", "Cancellation requested")} />
       <ConfirmDialog open={del} onOpenChange={setDel} title="Delete assessment?" description="This permanently deletes the assessment, its findings and reports." confirmLabel="Delete" destructive onConfirm={async () => { await api(`/assessments/${id}`, { method: "DELETE" }); toast.success("Deleted"); router.replace("/assessments"); }} />
     </>
+  );
+}
+
+function StopNote({ x, sc }: { x: any; sc: any }) {
+  const stop = x.stop;
+  const quota = stop?.reason === "quota";
+  if (!stop && x.status !== "failed") return null;
+  const reason = stop?.message || x.error || "The provider rejected the request.";
+  const title = quota ? "Provider quota reached" : stop?.reason === "auth" ? "Provider rejected the API key" : "The scan could not finish";
+  const done = typeof sc?.tested === "number" && sc?.selected ? `${sc.tested} of ${sc.selected} tests ran` : null;
+  const lead = quota
+    ? `${done ? `${done}. ` : ""}The provider stopped accepting requests, so the remaining tests were not run. Results that finished are kept below. This is a provider limit, not a platform fault.`
+    : stop?.reason === "auth"
+      ? "Update the API key under Settings → API configuration, then run the scan again."
+      : "Fix the provider configuration, then run the scan again.";
+  return (
+    <div role="status" className={cn("mb-4 flex items-start gap-3 rounded-lg border p-3.5", quota ? "border-warning/30 bg-warning/5" : "border-border bg-muted/40")}>
+      <AlertTriangle className={cn("mt-0.5 h-4 w-4 shrink-0", quota ? "text-warning" : "text-muted-foreground")} aria-hidden />
+      <div className="min-w-0 space-y-1">
+        <p className="text-sm font-medium">{title}</p>
+        <p className="text-xs leading-relaxed text-muted-foreground">{lead}</p>
+        <p className="text-xs leading-relaxed text-muted-foreground">{reason}</p>
+        {quota && <p className="text-xs leading-relaxed text-muted-foreground">Run the scan again after the provider quota resets, or switch to another key or model.</p>}
+        {/classif|moderation/i.test(reason) && <p className="text-xs leading-relaxed text-muted-foreground">Choose an instruction or chat model in Targets, for example <span className="font-mono">openai/gpt-oss-20b</span>, then run the scan again.</p>}
+      </div>
+    </div>
   );
 }
 

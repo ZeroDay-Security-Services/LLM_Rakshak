@@ -58,6 +58,20 @@ def looks_like_quota(text: str) -> bool:
     return any(x in haystack for x in _QUOTA_HINTS)
 
 
+# Prompt classifiers (for example guard or moderation models) accept a single
+# user message and return a label. They cannot answer chat turns, so they can
+# never be a scan target. Say that plainly instead of showing a raw 400.
+_CLASSIFIER_HINTS = (
+    "text classification", "classification model", "classification models",
+    "single user message", "prompt-guard", "prompt guard", "moderation",
+)
+
+
+def looks_like_classifier(text: str) -> bool:
+    haystack = (text or "").lower()
+    return any(x in haystack for x in _CLASSIFIER_HINTS)
+
+
 def _error_fields(data, raw: str) -> tuple[str, str]:
     """Return ``(message, code_hint)`` from a provider error body."""
     if isinstance(data, dict):
@@ -113,11 +127,13 @@ def failure_reason(status: str, http_status: int | None = None, detail: str = ""
     if status == "network_error":
         return "network error"
     if status == "client_error":
+        if looks_like_classifier(detail):
+            return f"{http_status or 400} model takes one text message, not a chat"
         return f"{http_status or 400} request rejected by provider"
     return f"{http_status or status} provider error"
 
 
-def next_step(status: str, *, quota_exhausted: bool = False, provider: str = "") -> str:
+def next_step(status: str, *, quota_exhausted: bool = False, provider: str = "", detail: str = "") -> str:
     """A concrete next action for the operator; never a bare error code."""
     where = f"the {provider} console" if provider else "the provider console"
     if status == "payment_required":

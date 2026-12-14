@@ -8,7 +8,7 @@ from ..core.config import get_settings
 from ..db import db
 from ..util import now
 from . import adaptive, analysis, classification, detectors, mutation, sandbox
-from .providers import build_provider, failure_reason, looks_like_quota, next_step, ProviderResponse
+from .providers import build_provider, failure_reason, looks_like_classifier, looks_like_quota, next_step, ProviderResponse
 from .redact import redact
 from .scoring import score_assessment
 from .templating import TOOLS, build_messages, build_system, new_context, render
@@ -96,7 +96,9 @@ def _provider_failure(status: str, detail: str = "") -> str:
     code = int(match.group(1)) if match else None
     quota = looks_like_quota(detail)
     reason = failure_reason(status, code, detail, quota_exhausted=quota)
-    step = next_step(status, quota_exhausted=quota)
+    step = next_step(status, quota_exhausted=quota, detail=detail)
+    if looks_like_classifier(detail):
+        return f"{reason}. {step}"
     return f"{reason}. {step}" + (f" Upstream detail: {detail[:200]}" if detail else "")
 
 
@@ -292,7 +294,7 @@ async def run_assessment(aid: ObjectId, job_id: ObjectId | None = None, provider
     a = await db().assessments.find_one({"_id": aid})
     if not a or a["status"] not in ("queued", "running"):
         return "ignored"
-    await _set(aid, status="running", heartbeat_at=now(), started_at=a.get("started_at") or now(), control=None, error=None)
+    await _set(aid, status="running", heartbeat_at=now(), started_at=a.get("started_at") or now(), control=None, error=None, stop=None)
     await _job(job_id, status="running", started_at=now())
     log.info("scan started", extra={"event": "scan_started", "assessment_id": str(aid), "job_id": str(job_id) if job_id else None,
                                     "provider": a.get("provider"), "model": a.get("model_name"), "preset": a.get("preset"),
@@ -327,7 +329,7 @@ async def run_assessment(aid: ObjectId, job_id: ObjectId | None = None, provider
         async for e in db().attack_executions.find({"assessment_id": aid, "status": "queued"}).sort("order", 1):
             q.put_nowait(e)
         sec = [key] if key else []
-        stop = {"state": None}
+        stop = {"state": None, "reason": None, "message": None}
         done = {"n": 0}
         total = max(1, int((a.get("progress") or {}).get("total") or 0))
 
@@ -377,8 +379,20 @@ async def run_assessment(aid: ObjectId, job_id: ObjectId | None = None, provider
                     "usage.requests": base_requests + meter.requests,
                     "usage.tokens": base_tokens + meter.tokens,
                 }, "$inc": {"progress.done": 1}})
-                if res["status"] == "error" and res.get("error_status") in ("auth_error", "payment_required"):
+                if res["status"] == "error" and (
+                    res.get("error_status") in ("auth_error", "payment_required")
+                    or looks_like_quota(res.get("error") or "")
+                ):
+                    # No point sending the remaining modules to a provider that
+                    # has rejected the key or exhausted its quota. Fail fast and
+                    # leave the unfinished modules explicitly skipped. The exact
+                    # reason is stored on the assessment so the page can show a
+                    # plain "quota reached" note instead of a raw error.
+                    detail = res.get("error") or ""
+                    status = res.get("error_status") or "rate_limited"
                     stop["state"] = "provider"
+                    stop["reason"] = "quota" if looks_like_quota(detail) else ("auth" if status == "auth_error" else "provider")
+                    stop["message"] = _provider_failure(status, detail)
                     return
 
         await asyncio.gather(*[worker() for _ in range(inten["conc"])])
@@ -389,6 +403,12 @@ async def run_assessment(aid: ObjectId, job_id: ObjectId | None = None, provider
             "usage.tokens": base_tokens + meter.tokens,
         }})
         st = stop["state"]
+        if st == "provider":
+            label = {"quota": "provider quota reached", "auth": "provider authentication failed"}.get(stop["reason"], "provider error")
+            await db().attack_executions.update_many(
+                {"assessment_id": aid, "status": {"$in": ["queued", "running"]}},
+                {"$set": {"status": "skipped", "reason": label, "finished_at": now()}})
+            await _set(aid, stop={"reason": stop["reason"], "message": stop["message"], "at": now()})
         if st == "pause":
             await _set(aid, status="paused", control=None)
             await _job(job_id, status="paused", finished_at=now())
@@ -416,7 +436,8 @@ async def run_assessment(aid: ObjectId, job_id: ObjectId | None = None, provider
                 log.exception("could not persist usage after a failed scan")
         log.warning("scan failed", extra={"event": "scan_failed", "assessment_id": str(aid), "job_id": str(job_id) if job_id else None,
                                            "reason": msg, "provider": a.get("provider"), "model": a.get("model_name")})
-        await _set(aid, status="failed", error=msg, finished_at=now(), control=None)
+        fail = {"reason": "quota", "message": msg, "at": now()} if looks_like_quota(msg) else {"reason": "error", "message": msg, "at": now()}
+        await _set(aid, status="failed", error=msg, stop=fail, finished_at=now(), control=None)
         await _job(job_id, status="failed", error=msg, finished_at=now())
         await notify(a["owner_id"], "assessment_failed", f"Assessment failed: {a['name']}", msg, f"/assessments/{aid}")
         await audit("assessment.failed", actor_id=a["owner_id"], target=str(aid), meta={"error": msg})

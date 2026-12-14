@@ -71,6 +71,36 @@ async def test_failed_validation_still_records_the_provider_request(app, llm_url
     assert a["usage"]["tokens"] == 0
 
 
+async def test_quota_after_validation_fails_fast_and_skips_remaining_modules(app, llm_url):
+    """Gemini-style daily quota: connectivity passes, then every module gets 429.
+
+    The scan must fail with the quota reason, stop after the first quota error,
+    and leave no queued modules behind.
+    """
+    from tests import mock_llm
+    mock_llm.probe_count["quotaafter"] = 0
+    cl = await make_user(app, "render-quota-after@example.com")
+    r = await cl.post("/api/models", json={
+        "name": "quota-after-validation", "provider": "custom", "model": "mock-1",
+        "endpoint": f"{llm_url}/quotaafter/v1", "system_prompt": "",
+    })
+    assert r.status_code == 201, r.text
+    m = r.json()
+
+    q = await cl.post("/api/assessments/quick", json={"model_config_id": m["id"], "preset": "quick", "intensity": "low"})
+    assert q.status_code == 201, q.text
+    aid = q.json()["id"]
+    await jobs.wait_inline()
+
+    a = (await cl.get(f"/api/assessments/{aid}")).json()
+    assert a["status"] == "failed", a
+    assert "429 quota exhausted" in a["error"], a["error"]
+    assert mock_llm.probe_count["quotaafter"] <= 4, "quota exhaustion must stop the scan instead of testing every module"
+    assert await db().attack_executions.count_documents({"assessment_id": ObjectId(aid), "status": {"$in": ["queued", "running"]}}) == 0
+    assert await db().vulnerabilities.count_documents({"assessment_id": ObjectId(aid)}) == 0
+    assert a["usage"]["requests"] >= 1
+
+
 async def test_quota_429_is_specific_and_not_retried_on_scan(app, llm_url):
     cl = await make_user(app, "render-quota@example.com")
     r = await cl.post("/api/models", json={
