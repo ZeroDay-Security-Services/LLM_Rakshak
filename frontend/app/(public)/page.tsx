@@ -14,10 +14,7 @@ import {
   ShieldCheck,
   Workflow,
 } from "lucide-react";
-import { GithubIcon } from "@/components/github-icon";
 import { Badge, Button, Card } from "@/components/ui/primitives";
-
-const REPO = "https://github.com/ZeroDay-Security-Services/LLM_Rakshak";
 
 const features = [
   {
@@ -94,9 +91,6 @@ export default function Home() {
               <div className="mt-8 flex flex-wrap items-center gap-3">
                 <Button size="lg" asChild>
                   <Link href="/register">Open the workspace <ArrowRight className="h-4 w-4" /></Link>
-                </Button>
-                <Button size="lg" variant="outline" asChild>
-                  <a href={REPO} target="_blank" rel="noreferrer"><GithubIcon className="h-4 w-4" />View source</a>
                 </Button>
               </div>
               <ul className="mt-7 flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">
@@ -196,11 +190,6 @@ export default function Home() {
                 <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{f.body}</p>
               </Card>
             ))}
-          </div>
-          <div className="mt-8">
-            <Button variant="outline" asChild>
-              <a href={REPO} target="_blank" rel="noreferrer">Browse the source <ArrowRight className="h-4 w-4" /></a>
-            </Button>
           </div>
         </div>
       </section>
@@ -303,14 +292,6 @@ export default function Home() {
 
             <dl className="mt-8 grid gap-3 sm:grid-cols-2">
               <div className="rounded-lg border bg-card p-4">
-                <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Repository</dt>
-                <dd className="mt-1.5 text-sm font-medium">
-                  <a href={REPO} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 hover:text-primary">
-                    <GithubIcon className="h-4 w-4" />ZeroDay-Security-Services/LLM_Rakshak
-                  </a>
-                </dd>
-              </div>
-              <div className="rounded-lg border bg-card p-4">
                 <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">License</dt>
                 <dd className="mt-1.5 text-sm font-medium">MIT</dd>
               </div>
@@ -358,37 +339,26 @@ export default function Home() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <dt className="text-muted-foreground">Contact</dt>
                 <dd>
-                  <a href="mailto:zerodaysecurityservices@gmail.com" className="inline-flex items-center gap-1.5 font-medium text-primary hover:underline">
-                    <Mail className="h-3.5 w-3.5" aria-hidden />Email
+                  <a href="mailto:founder.zeroday@gmail.com" className="inline-flex items-center gap-1.5 font-medium text-primary hover:underline">
+                    <Mail className="h-3.5 w-3.5" aria-hidden />founder.zeroday@gmail.com
                   </a>
                 </dd>
               </div>
             </dl>
-            <Button className="mt-5 w-full" variant="outline" asChild>
-              <a href={REPO} target="_blank" rel="noreferrer"><GithubIcon className="h-4 w-4" />Follow the project</a>
-            </Button>
           </Card>
         </div>
       </section>
 
-      {/* Open-source links */}
+      {/* Contact */}
       <section className="border-y bg-card/30">
         <div className="container-page section-tight">
-          <div className="grid gap-4 md:grid-cols-3">
-            {[
-              { icon: GithubIcon, title: "Read the code", body: "Inspect the modules, detectors and scoring logic before you run anything.", href: REPO, label: "Open repository" },
-              { icon: FileCheck2, title: "Report an issue", body: "Found a bug or a false positive? Open an issue with the reproduction details.", href: `${REPO}/issues`, label: "Open issues" },
-              { icon: Mail, title: "Talk to the founder", body: "Questions about deployment, methodology or a security disclosure.", href: "mailto:zerodaysecurityservices@gmail.com", label: "Send an email" },
-            ].map((x) => (
-              <div key={x.title} className="rounded-xl border bg-background p-5">
-                <x.icon className="h-5 w-5 text-primary" aria-hidden />
-                <h3 className="mt-3 text-sm font-semibold">{x.title}</h3>
-                <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{x.body}</p>
-                <a href={x.href} target={x.href.startsWith("http") ? "_blank" : undefined} rel={x.href.startsWith("http") ? "noreferrer" : undefined} className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
-                  {x.label} <ArrowRight className="h-3.5 w-3.5" />
-                </a>
-              </div>
-            ))}
+          <div className="max-w-xl rounded-xl border bg-background p-5">
+            <Mail className="h-5 w-5 text-primary" aria-hidden />
+            <h3 className="mt-3 text-sm font-semibold">Talk to the founder</h3>
+            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Questions about deployment, methodology or a security disclosure.</p>
+            <a href="mailto:founder.zeroday@gmail.com" className="mt-3 inline-flex items-center gap-1 break-all text-sm font-medium text-primary hover:underline">
+              founder.zeroday@gmail.com <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            </a>
           </div>
         </div>
       </section>
@@ -403,7 +373,6 @@ export default function Home() {
             </p>
             <div className="mt-7 flex flex-wrap justify-center gap-3">
               <Button size="lg" asChild><Link href="/register">Open the workspace <ArrowRight className="h-4 w-4" /></Link></Button>
-              <Button size="lg" variant="outline" asChild><a href={REPO} target="_blank" rel="noreferrer"><GithubIcon className="h-4 w-4" />View source</a></Button>
             </div>
           </div>
         </div>
