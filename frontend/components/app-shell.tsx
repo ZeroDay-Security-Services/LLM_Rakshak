@@ -38,6 +38,7 @@ import { SeverityBadge } from "@/components/shared";
 import { useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
 import { useDebounced } from "@/lib/hooks";
+import { cleanLine } from "@/lib/utils";
 import { cn, timeAgo } from "@/lib/utils";
 
 type NavItem = { href: string; label: string; icon: any; perm?: string };
@@ -76,7 +77,7 @@ const ADMIN_GROUPS: NavGroup[] = [
 
 function GlobalSearch() {
   const [q, setQ] = useState("");
-  const dq = useDebounced(q, 250);
+  const dq = useDebounced(cleanLine(q), 250);
   const [res, setRes] = useState<any>(null);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -122,6 +123,8 @@ function GlobalSearch() {
     <div ref={ref} className="relative hidden w-full max-w-md md:block">
       <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
       <input
+        type="search"
+        name="rakshak-site-search"
         value={q}
         onChange={(e) => {
           setQ(e.target.value);
@@ -130,6 +133,10 @@ function GlobalSearch() {
         onFocus={() => setOpen(true)}
         placeholder="Search assessments and findings…"
         aria-label="Global search"
+        autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="off"
+        spellCheck={false}
         className="h-10 w-full rounded-xl border border-border/80 bg-card/65 pl-9 pr-3 text-sm shadow-sm placeholder:text-muted-foreground/75 transition-colors hover:border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       />
       {open && res && (
@@ -465,7 +472,7 @@ export function AppShell({ children, admin = false }: { children: React.ReactNod
       )}
 
       <div className={cn("transition-[padding] duration-150", collapsed ? "md:pl-[4.5rem]" : "md:pl-[16.5rem]")}>
-        <header className={cn("sticky top-0 z-20 flex h-16 items-center gap-3 border-b bg-background/70 px-4 backdrop-blur-xl md:px-6", admin ? "border-danger/20" : "border-border/70")}>
+        <header data-overlay="true" className={cn("sticky top-0 z-20 flex h-16 items-center gap-3 border-b bg-background px-4 md:px-6", admin ? "border-danger/20" : "border-border/70")}>
           <Button ref={triggerRef} variant="ghost" size="icon" className="md:hidden" onClick={() => setMobile(true)} aria-label="Open navigation menu" aria-expanded={mobile} aria-controls="app-navigation">
             <Menu className="h-5 w-5" />
           </Button>

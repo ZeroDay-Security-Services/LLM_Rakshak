@@ -8,8 +8,8 @@ const axis = { stroke: "hsl(var(--muted-foreground))", fontSize: 11, tickLine: f
 export function SeverityChart({ data }: { data: { severity: string; count: number }[] }) {
   const total = data.reduce((a, b) => a + b.count, 0);
   if (!total) return <ChartEmpty text="No open vulnerabilities" />;
-  return <div className="flex items-center gap-4"><ResponsiveContainer width="55%" height={190}><PieChart><Pie data={data} dataKey="count" nameKey="severity" innerRadius={50} outerRadius={78} paddingAngle={2} stroke="none">{data.map((d) => <Cell key={d.severity} fill={SEV_COLOR[d.severity]} />)}</Pie><Tooltip {...tip} /></PieChart></ResponsiveContainer>
-    <ul className="space-y-1.5 text-xs">{data.map((d) => <li key={d.severity} className="flex items-center gap-2"><span className="h-2 w-2 rounded-full" style={{ background: SEV_COLOR[d.severity] }} /><span className="capitalize text-muted-foreground w-16">{d.severity}</span><span className="tabular-nums font-medium">{d.count}</span></li>)}</ul></div>;
+  return <div className="flex flex-wrap items-center gap-x-4 gap-y-2"><div className="h-[190px] min-w-[140px] flex-1"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={data} dataKey="count" nameKey="severity" innerRadius={50} outerRadius={78} paddingAngle={2} stroke="none">{data.map((d) => <Cell key={d.severity} fill={SEV_COLOR[d.severity]} />)}</Pie><Tooltip {...tip} /></PieChart></ResponsiveContainer></div>
+    <ul className="min-w-[7.5rem] shrink-0 space-y-1.5 text-xs">{data.map((d) => <li key={d.severity} className="flex items-center gap-2 whitespace-nowrap"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: SEV_COLOR[d.severity] }} /><span className="min-w-0 capitalize text-muted-foreground">{d.severity}</span><span className="ml-auto tabular-nums font-medium">{d.count}</span></li>)}</ul></div>;
 }
 export function HistoryChart({ data }: { data: { date: string; created: number; completed: number; failed: number }[] }) {
   if (!data.length) return <ChartEmpty text="No assessments in the last 30 days" />;
@@ -28,7 +28,7 @@ export function CategoryBars({ data }: { data: { category: string; count: number
 }
 export function ModelComparison({ data }: { data: { model: string; score: number; findings: number }[] }) {
   if (!data.length) return <ChartEmpty text="Run assessments on two or more models to compare" />;
-  return <ResponsiveContainer width="100%" height={210}><BarChart data={data} margin={{ left: -20, right: 8 }}><CartesianGrid stroke="hsl(var(--border))" vertical={false} /><XAxis dataKey="model" {...axis} /><YAxis {...axis} domain={[0, 100]} /><Tooltip {...tip} /><Legend wrapperStyle={{ fontSize: 11 }} />
+  return <ResponsiveContainer width="100%" height={240}><BarChart data={data} margin={{ left: -10, right: 8, bottom: 18 }}><CartesianGrid stroke="hsl(var(--border))" vertical={false} /><XAxis dataKey="model" {...axis} tickFormatter={(v) => (String(v).length > 16 ? `${String(v).slice(0, 14)}…` : String(v))} interval={0} angle={-15} textAnchor="end" height={50} /><YAxis {...axis} domain={[0, 100]} /><Tooltip {...tip} /><Legend wrapperStyle={{ fontSize: 11 }} />
     <Bar dataKey="score" fill="#22d3ee" radius={[4, 4, 0, 0]} name="Score" /><Bar dataKey="findings" fill="#f97316" radius={[4, 4, 0, 0]} name="Open findings" /></BarChart></ResponsiveContainer>;
 }
 export function OutcomeChart({ data }: { data: { status: string; count: number }[] }) {

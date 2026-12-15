@@ -15,6 +15,7 @@ from .templating import TOOLS, build_messages, build_system, new_context, render
 
 log = logging.getLogger("llmguard.runner")
 BACKOFF_BASE = 1.0
+SERVER_ERROR_BASE = 4.0
 RATE_LIMIT_MAX_DELAY = 8.0
 RETRYABLE = {"rate_limited", "timeout", "network_error", "server_error"}
 PROVIDER_STATUSES = {"auth_error", "rate_limited", "payment_required", "server_error", "timeout", "network_error", "client_error"}
@@ -83,6 +84,10 @@ class Meter:
                 # window instead of hammering the provider with a shorter
                 # exponential backoff (bounded so a scan cannot hang for hours).
                 wait = min(BACKOFF_BASE * (2 ** attempt), 20)
+                if r.status == "server_error":
+                    # A 5xx (for example Gemini "high demand" 503) can clear in
+                    # a few seconds. Wait longer than a normal transient error.
+                    wait = max(wait, min(SERVER_ERROR_BASE * (2 ** attempt), 30))
                 if r.retry_after is not None:
                     wait = max(wait, min(r.retry_after, 20))
                 await asyncio.sleep(wait)

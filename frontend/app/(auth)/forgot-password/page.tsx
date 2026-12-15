@@ -5,6 +5,7 @@ import { ArrowLeft, MailCheck } from "lucide-react";
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Field, Input } from "@/components/ui/primitives";
 import { ErrorNote } from "@/components/shared";
 import { api, ApiError } from "@/lib/api";
+import { cleanLine } from "@/lib/utils";
 
 export default function Forgot() {
   const formRef = useRef<HTMLFormElement>(null);
@@ -19,13 +20,13 @@ export default function Forgot() {
     if (busy) return;
     setErr(null);
     setFieldError("");
-    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    if (!cleanLine(email) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanLine(email))) {
       setFieldError("Enter a valid email address.");
       return;
     }
     setBusy(true);
     try {
-      await api("/auth/forgot-password", { method: "POST", body: { email: email.trim() } });
+      await api("/auth/forgot-password", { method: "POST", body: { email: cleanLine(email) } });
       setDone(true);
     } catch (x) {
       setErr(x as ApiError);
@@ -45,7 +46,7 @@ export default function Forgot() {
           <div className="space-y-4 text-sm">
             <div className="flex items-start gap-3 rounded-lg border border-success/30 bg-success/10 px-3.5 py-3 text-success">
               <MailCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-              <p className="leading-relaxed">If an account exists for <strong className="font-semibold">{email}</strong>, a reset link has been sent.</p>
+              <p className="leading-relaxed">If an account exists for <strong className="font-semibold">{cleanLine(email)}</strong>, a reset link has been sent.</p>
             </div>
             <Button asChild variant="outline" className="w-full">
               <Link href="/login"><ArrowLeft className="h-4 w-4" />Back to sign in</Link>

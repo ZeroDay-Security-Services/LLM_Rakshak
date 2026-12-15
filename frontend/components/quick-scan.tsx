@@ -84,7 +84,7 @@ export function QuickScan({
             <h2 className="mt-1 text-lg font-semibold tracking-tight">Run a bounded assessment</h2>
             <p className="mt-1 max-w-xl text-sm leading-relaxed text-muted-foreground">Pick a saved target and scope. Every run enforces a request budget.</p>
           </div>
-          <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium",
+          <span className={cn("inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium",
             providerBlocked ? "border-warning/30 bg-warning/10 text-warning" : "border-success/25 bg-success/10 text-success")}>
             <span className={cn("h-1.5 w-1.5 rounded-full", providerBlocked ? "bg-warning" : "bg-success")} aria-hidden />
             {providerBlocked ? "Needs test" : "Ready"}
@@ -140,11 +140,11 @@ export function QuickScan({
                       type="button"
                       aria-pressed={on}
                       onClick={() => setPreset(p.key)}
-                      className={cn("group rounded-xl border p-3 text-left transition-all", on ? "border-primary/50 bg-primary/10 shadow-[inset_0_1px_0_hsl(0_0%_100%/0.05)]" : "border-border bg-background/35 hover:border-border hover:bg-accent/60")}
+                      className={cn("group min-w-0 rounded-xl border p-3 text-left transition-all", on ? "border-primary/50 bg-primary/10 shadow-[inset_0_1px_0_hsl(0_0%_100%/0.05)]" : "border-border bg-background/35 hover:border-border hover:bg-accent/60")}
                     >
                       <span className="flex items-center gap-2 text-sm font-semibold"><Icon className={cn("h-4 w-4", on ? "text-primary" : "text-muted-foreground")} aria-hidden />{p.label}</span>
-                      <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">{p.detail}</span>
-                      <span className={cn("mt-2 inline-flex rounded-full border px-1.5 py-0.5 text-xs font-medium", on ? "border-primary/30 bg-primary/10 text-primary" : "border-border text-muted-foreground")}>{p.coverage}</span>
+                      <span className="mt-1 block break-words text-xs leading-relaxed text-muted-foreground">{p.detail}</span>
+                      <span className={cn("mt-2 inline-flex whitespace-nowrap rounded-full border px-1.5 py-0.5 text-xs font-medium", on ? "border-primary/30 bg-primary/10 text-primary" : "border-border text-muted-foreground")}>{p.coverage}</span>
                     </button>
                   );
                 })}

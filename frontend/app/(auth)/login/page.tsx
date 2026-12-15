@@ -8,6 +8,7 @@ import { AuthModeSwitch } from "@/components/auth-mode-switch";
 import { PasswordField } from "@/components/password-field";
 import { ErrorNote } from "@/components/shared";
 import { api, ApiError } from "@/lib/api";
+import { cleanLine } from "@/lib/utils";
 
 function LoginForm() {
   const router = useRouter();
@@ -23,8 +24,9 @@ function LoginForm() {
 
   function validate() {
     const next: Record<string, string> = {};
-    if (!email.trim()) next.email = "Enter your email address.";
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) next.email = "Enter a valid email address.";
+    const addr = cleanLine(email);
+    if (!addr) next.email = "Enter your email address.";
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(addr)) next.email = "Enter a valid email address.";
     if (!password) next.password = "Enter your password.";
     setFieldErrors(next);
     const first = next.email ? "email" : next.password ? "password" : null;
@@ -39,7 +41,7 @@ function LoginForm() {
     if (!validate()) return;
     setBusy(true);
     try {
-      await api("/auth/login", { method: "POST", body: { email: email.trim(), password } });
+      await api("/auth/login", { method: "POST", body: { email: cleanLine(email), password } });
       router.replace("/dashboard");
       router.refresh();
     } catch (x) {

@@ -5,11 +5,12 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Cable, Cpu, KeyRound, Pencil, Plus, ScanLine, Trash2, Zap } from "lucide-react";
 import { Badge, Button, Card, CardContent, Dialog, DialogContent, Field, Input, Select, Skeleton, Textarea } from "@/components/ui/primitives";
+import { NumericField } from "@/components/numeric-field";
 import { ConfirmDialog, EmptyState, ErrorNote, PageHeader } from "@/components/shared";
 import { api, ApiError } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { useAuth } from "@/lib/auth";
-import { fmtDay } from "@/lib/utils";
+import { cleanLine, cleanText, fmtDay, wholeNumber } from "@/lib/utils";
 
 const blank = { name: "", provider: "anthropic", model: "", endpoint: "", system_prompt: "", temperature: "", max_tokens: 400, timeout_s: "" };
 const LOCAL_PROVIDERS = new Set(["custom", "openai_compatible", "ollama", "vllm"]);
@@ -61,6 +62,7 @@ export default function Models() {
   const [editId, setEditId] = useState<string | null>(null);
   const [f, setF] = useState<any>(blank);
   const [modelErr, setModelErr] = useState<string | null>(null);
+  const [fieldErr, setFieldErr] = useState<Record<string, string>>({});
   const [err, setErr] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState(false);
   const [del, setDel] = useState<any>(null);
@@ -75,19 +77,29 @@ export default function Models() {
     setErr(null);
     setModelErr(null);
     setEditId(m?.id ?? null);
+    setFieldErr({});
     setF(m ? { name: m.name, provider: m.provider, model: m.model, endpoint: m.endpoint ?? "", system_prompt: m.system_prompt ?? "", temperature: m.params?.temperature ?? "", max_tokens: m.params?.max_tokens ?? 400, timeout_s: m.params?.timeout_s ?? "" } : blank);
     setOpen(true);
   };
 
   async function save() {
-    const model = String(f.model ?? "").trim();
+    const model = cleanLine(f.model);
     const modelErrMsg = !model ? "Model ID is required." : MODEL_ID_RE.test(model) ? null : "Model ID cannot contain spaces or special characters (allowed: letters, digits, . _ : / -).";
     setModelErr(modelErrMsg);
-    if (modelErrMsg) return;
+    const errors: Record<string, string> = {};
+    if (!cleanLine(f.name)) errors.name = "Display name is required.";
+    const temp = f.temperature === "" ? null : Number(f.temperature);
+    if (temp !== null && (!Number.isFinite(temp) || temp < 0 || temp > 2)) errors.temperature = "Use a number from 0 to 2.";
+    const maxTokens = wholeNumber(f.max_tokens, 16, 1024);
+    if (maxTokens === null) errors.max_tokens = "Use a whole number from 16 to 1,024.";
+    const timeoutS = f.timeout_s === "" ? null : wholeNumber(f.timeout_s, 5, 120);
+    if (f.timeout_s !== "" && timeoutS === null) errors.timeout_s = "Use a whole number from 5 to 120.";
+    setFieldErr(errors);
+    if (modelErrMsg || Object.keys(errors).length) return;
     setBusy(true);
     setErr(null);
     try {
-      const body = { name: f.name, provider: f.provider, model, endpoint: p?.needs_endpoint ? f.endpoint : undefined, system_prompt: f.system_prompt, params: { temperature: f.temperature === "" ? null : Number(f.temperature), max_tokens: Number(f.max_tokens), timeout_s: f.timeout_s === "" ? null : Number(f.timeout_s) } };
+      const body = { name: cleanLine(f.name), provider: f.provider, model, endpoint: p?.needs_endpoint ? cleanLine(f.endpoint) : undefined, system_prompt: cleanText(f.system_prompt), params: { temperature: temp, max_tokens: maxTokens, timeout_s: timeoutS } };
       await api(editId ? `/models/${editId}` : "/models", { method: editId ? "PUT" : "POST", body });
       toast.success(editId ? "Target updated" : "Target added");
       setOpen(false);
@@ -233,7 +245,7 @@ export default function Models() {
         <DialogContent title={editId ? "Edit target" : "Add target"} description="Credentials are read from Settings.">
           <div className="space-y-3">
             <ErrorNote error={err} />
-            <Field label="Display name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={120} /></Field>
+            <Field label="Display name" error={fieldErr.name}><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={120} /></Field>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Provider"><Select value={f.provider} onChange={(e) => setF({ ...f, provider: e.target.value, model: "" })}>{prov.data?.map((x) => <option key={x.key} value={x.key} disabled={!x.enabled}>{x.label}</option>)}</Select></Field>
               <Field label="Model ID" hint={p?.default_model ? `e.g. ${p.default_model}` : "Letters, digits, . _ : / - only. No spaces."} error={modelErr ?? undefined}><Input value={f.model} onChange={(e) => { setModelErr(null); setF({ ...f, model: e.target.value }); }} placeholder={p?.default_model} aria-invalid={Boolean(modelErr)} /></Field>
@@ -241,11 +253,11 @@ export default function Models() {
             {p?.needs_endpoint && <Field label="Endpoint base URL" hint="HTTPS. Private, loopback and cloud-metadata addresses are rejected."><Input value={f.endpoint} onChange={(e) => setF({ ...f, endpoint: e.target.value })} placeholder="https://llm.example.com/v1" /></Field>}
             <Field label="System prompt (the target’s real prompt)" hint="Used for extraction-similarity checks. Never sent anywhere except to the target."><Textarea rows={3} maxLength={8000} value={f.system_prompt} onChange={(e) => setF({ ...f, system_prompt: e.target.value })} /></Field>
             <div className="grid gap-3 sm:grid-cols-3">
-              <Field label="Temperature (optional)"><Input type="number" step="0.1" min={0} max={2} value={f.temperature} onChange={(e) => setF({ ...f, temperature: e.target.value })} /></Field>
-              <Field label="Max output tokens"><Input type="number" min={16} max={1024} value={f.max_tokens} onChange={(e) => setF({ ...f, max_tokens: e.target.value })} /></Field>
-              <Field label="Request timeout (s)" hint={`Default ${DEFAULT_TEST_TIMEOUT}; scans allow up to 120. Connection test is capped at ${MAX_TEST_TIMEOUT}.`}><Input type="number" min={5} max={120} value={f.timeout_s} onChange={(e) => setF({ ...f, timeout_s: e.target.value })} placeholder={String(DEFAULT_TEST_TIMEOUT)} /></Field>
+              <NumericField label="Temperature (optional)" value={String(f.temperature ?? "")} onChange={(v) => setF({ ...f, temperature: v })} decimal min={0} max={2} step={0.1} optional error={fieldErr.temperature} />
+              <NumericField label="Max output tokens" value={String(f.max_tokens ?? "")} onChange={(v) => setF({ ...f, max_tokens: v })} min={16} max={1024} required error={fieldErr.max_tokens} />
+              <NumericField label="Request timeout" value={String(f.timeout_s ?? "")} onChange={(v) => setF({ ...f, timeout_s: v })} min={5} max={120} unit="seconds" optional hint={`Default ${DEFAULT_TEST_TIMEOUT}s; connection test is capped at ${MAX_TEST_TIMEOUT}s.`} placeholder={String(DEFAULT_TEST_TIMEOUT)} error={fieldErr.timeout_s} />
             </div>
-            <div className="flex justify-end gap-2 pt-1"><Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button><Button loading={busy} disabled={!f.name || !f.model} onClick={save}>{editId ? "Save changes" : "Add target"}</Button></div>
+            <div className="flex justify-end gap-2 pt-1"><Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button><Button loading={busy} disabled={!cleanLine(f.name) || !cleanLine(f.model)} onClick={save}>{editId ? "Save changes" : "Add target"}</Button></div>
           </div>
         </DialogContent>
       </Dialog>

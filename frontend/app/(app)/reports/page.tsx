@@ -8,7 +8,7 @@ import { ConfirmDialog, EmptyState, ErrorState, PageHeader, Pagination, TableSke
 import { api, download } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { useAuth } from "@/lib/auth";
-import { fmtDate } from "@/lib/utils";
+import { cleanLine, fmtDate } from "@/lib/utils";
 
 const FORMAT_TONE: Record<string, "primary" | "info" | "success" | "warning"> = { pdf: "primary", html: "info", json: "success", csv: "warning" };
 
@@ -23,7 +23,8 @@ export default function Reports() {
 
   const items = useMemo(() => {
     const rows = [...(d.data?.items ?? [])];
-    return rows.filter((r: any) => (!q || `${r.name} ${r.report_id}`.toLowerCase().includes(q.toLowerCase())) && (!format || r.format === format));
+    const needle = cleanLine(q).toLowerCase();
+    return rows.filter((r: any) => (!needle || `${r.name} ${r.report_id}`.toLowerCase().includes(needle)) && (!format || r.format === format));
   }, [d.data, q, format]);
 
   async function get(r: any) {

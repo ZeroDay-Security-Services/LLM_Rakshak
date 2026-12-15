@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { AlertTriangle, ArrowRight, Download, FileText, ListChecks, Pause, Play, RefreshCw, RotateCcw, Square, Trash2 } from "lucide-react";
 import { Button, Card, CardContent, CardHeader, CardTitle, CardDescription, Dialog, DialogContent, Progress, Select, Skeleton, Table, Tabs, TabsContent, TabsList, TabsTrigger, Td, Th, Tr } from "@/components/ui/primitives";
@@ -18,8 +18,15 @@ export default function AssessmentDetail() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { can } = useAuth();
-  const a = useApi<any>(`/assessments/${id}`, undefined, { poll: 4000 });
+  const a = useApi<any>(`/assessments/${id}`);
   const active = a.data && ACTIVE.includes(a.data.status);
+  // Poll only while the scan can still change. A finished page stays quiet.
+  useEffect(() => {
+    if (!active) return;
+    const t = setInterval(() => a.reload(), 4000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active]);
   const prog = useApi<any>(`/assessments/${id}/progress`, undefined, { poll: active ? 2000 : 0 });
   const [busy, setBusy] = useState("");
   const [del, setDel] = useState(false);
@@ -131,13 +138,16 @@ function StopNote({ x, sc }: { x: any; sc: any }) {
   const quota = stop?.reason === "quota";
   if (!stop && x.status !== "failed") return null;
   const reason = stop?.message || x.error || "The provider rejected the request.";
-  const title = quota ? "Provider quota reached" : stop?.reason === "auth" ? "Provider rejected the API key" : "The scan could not finish";
+  const providerSide = !quota && stop?.reason !== "auth" && /provider server error|network error|provider error|timed out|timeout/i.test(reason);
+  const title = quota ? "Provider quota reached" : stop?.reason === "auth" ? "Provider rejected the API key" : providerSide ? "Provider is temporarily unavailable" : "The scan could not finish";
   const done = typeof sc?.tested === "number" && sc?.selected ? `${sc.tested} of ${sc.selected} tests ran` : null;
   const lead = quota
     ? `${done ? `${done}. ` : ""}The provider stopped accepting requests, so the remaining tests were not run. Results that finished are kept below. This is a provider limit, not a platform fault.`
     : stop?.reason === "auth"
       ? "Update the API key under Settings → API configuration, then run the scan again."
-      : "Fix the provider configuration, then run the scan again.";
+      : providerSide
+        ? "The provider was busy or returned a server error. Your configuration is not the cause. Wait a few minutes, then run the scan again."
+        : "Fix the provider configuration, then run the scan again.";
   return (
     <div role="status" className={cn("mb-4 flex items-start gap-3 rounded-lg border p-3.5", quota ? "border-warning/30 bg-warning/5" : "border-border bg-muted/40")}>
       <AlertTriangle className={cn("mt-0.5 h-4 w-4 shrink-0", quota ? "text-warning" : "text-muted-foreground")} aria-hidden />

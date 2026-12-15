@@ -106,7 +106,7 @@ class ModelIn(BaseModel):
 class Limits(BaseModel):
     max_requests: int = Field(default=150, ge=5, le=5000)
     max_tokens: int = Field(default=200000, ge=1000, le=5000000)
-    timeout: int = Field(default=45, ge=5, le=120)
+    timeout: int = Field(default=45, ge=5, le=300)
     retries: int = Field(default=2, ge=0, le=3)
 
 

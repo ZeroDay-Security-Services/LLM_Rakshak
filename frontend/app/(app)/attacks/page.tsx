@@ -3,11 +3,11 @@ import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle, Input, Skeleton } from "@/components/ui/primitives";
 import { PageHeader } from "@/components/shared";
 import { useApi, useDebounced } from "@/lib/hooks";
-import { CATEGORY_LABELS } from "@/lib/utils";
+import { CATEGORY_LABELS, cleanLine } from "@/lib/utils";
 
 export default function Attacks() {
   const [q, setQ] = useState("");
-  const dq = useDebounced(q);
+  const dq = useDebounced(cleanLine(q));
   const d = useApi<any>("/attacks", { q: dq, size: 100 });
   const items = d.data?.items ?? [];
   const groups = Object.entries(CATEGORY_LABELS)

@@ -7,6 +7,7 @@ import { AuthModeSwitch } from "@/components/auth-mode-switch";
 import { PasswordField, PasswordStrength, pwRules } from "@/components/password-field";
 import { ErrorNote } from "@/components/shared";
 import { api, ApiError } from "@/lib/api";
+import { cleanLine } from "@/lib/utils";
 
 export default function Register() {
   const router = useRouter();
@@ -19,9 +20,9 @@ export default function Register() {
 
   function validate() {
     const next: Record<string, string> = {};
-    if (!f.name.trim()) next.name = "Enter your full name.";
-    if (!f.email.trim()) next.email = "Enter your work email.";
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) next.email = "Enter a valid email address.";
+    if (!cleanLine(f.name)) next.name = "Enter your full name.";
+    if (!cleanLine(f.email)) next.email = "Enter your work email.";
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanLine(f.email))) next.email = "Enter a valid email address.";
     if (!pwRules(f.password, f.email).every((r) => r.ok)) next.password = "Choose a password that meets all three requirements.";
     if (f.confirm !== f.password) next.confirm = "Passwords do not match.";
     setFieldErrors(next);
@@ -40,10 +41,10 @@ export default function Register() {
       await api("/auth/register", {
         method: "POST",
         body: {
-          name: f.name.trim(),
-          email: f.email.trim(),
+          name: cleanLine(f.name),
+          email: cleanLine(f.email),
           password: f.password,
-          organization: f.organization.trim() || undefined,
+          organization: cleanLine(f.organization) || undefined,
         },
       });
       router.push("/login?registered=1");

@@ -7,7 +7,7 @@ import { ConfirmDialog, PageHeader, StatCard } from "@/components/shared";
 import { api, ApiError } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { useAuth } from "@/lib/auth";
-import { fmtDay } from "@/lib/utils";
+import { cleanLine, fmtDay } from "@/lib/utils";
 
 const INCLUDED = [
   "Every attack module and preset",
@@ -34,10 +34,15 @@ export default function Org() {
 
   async function invite(e: React.FormEvent) {
     e.preventDefault();
+    const email = cleanLine(inv.email);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      toast.error("Enter a valid email address.");
+      return;
+    }
     setBusy(true);
     try {
-      await api("/orgs/invitations", { method: "POST", body: inv });
-      toast.success(`Invitation sent to ${inv.email}`);
+      await api("/orgs/invitations", { method: "POST", body: { ...inv, email } });
+      toast.success(`Invitation sent to ${email}`);
       setInv({ email: "", role: "member" });
       m.reload();
     } catch (x) {
@@ -100,7 +105,9 @@ export default function Org() {
             onSubmit={async (e) => {
               e.preventDefault();
               try {
-                await api("/orgs/current", { method: "PATCH", body: { name: name ?? org.name } });
+                const nextName = cleanLine(name ?? org.name);
+                if (!nextName) { toast.error("Organization name cannot be empty."); return; }
+                await api("/orgs/current", { method: "PATCH", body: { name: nextName } });
                 toast.success("Organization renamed");
                 o.reload();
                 reload();
@@ -114,7 +121,7 @@ export default function Org() {
                 <Input id="org-name" value={name ?? org.name} onChange={(e) => setName(e.target.value)} disabled={!manage} maxLength={120} />
               </Field>
             </div>
-            {manage && <Button type="submit" className="w-full sm:w-auto" disabled={name === null || !name.trim()}>Save</Button>}
+            {manage && <Button type="submit" className="w-full sm:w-auto" disabled={name === null || !cleanLine(name)}>Save</Button>}
           </form>
           {!manage && <p className="mt-2 text-xs text-muted-foreground">Only workspace owners and admins can rename the organization.</p>}
         </CardContent>

@@ -7,7 +7,7 @@ import { Button, Card, CardContent, Input, Select, Table, Td, Th, Tr } from "@/c
 import { EmptyState, ErrorState, PageHeader, Pagination, StatusBadge, TableSkeleton } from "@/components/shared";
 import { useApi, useDebounced } from "@/lib/hooks";
 import { useAuth } from "@/lib/auth";
-import { fmtDate, scoreColor } from "@/lib/utils";
+import { cleanLine, fmtDate, scoreColor } from "@/lib/utils";
 
 export default function Assessments() {
   const [q, setQ] = useState("");
@@ -15,7 +15,7 @@ export default function Assessments() {
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<"created_at" | "name" | "score">("created_at");
   const [order, setOrder] = useState<"asc" | "desc">("desc");
-  const dq = useDebounced(q);
+  const dq = useDebounced(cleanLine(q));
   const router = useRouter();
   const { can } = useAuth();
   const d = useApi<any>("/assessments", { q: dq, status, page, size: 15 }, { poll: 5000 });

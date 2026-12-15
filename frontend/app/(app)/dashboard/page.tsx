@@ -88,7 +88,7 @@ export default function Dashboard() {
               <Badge variant="outline" className="font-normal">{d.data.charts.model_comparison.length} model{d.data.charts.model_comparison.length === 1 ? "" : "s"}</Badge>
             </div>
             <div className="mt-4 flex flex-col items-center gap-5 sm:flex-row">
-              <ScoreRing score={score} size={132} label={grade(score)} />
+              <ScoreRing score={score} size={132} />
               <div className="min-w-0 flex-1 text-center sm:text-left">
                 <p className="text-lg font-semibold tracking-tight">{grade(score)}</p>
                 <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Latest completed score per model. Untested categories never count as secure.</p>
@@ -183,9 +183,9 @@ export default function Dashboard() {
                               <p className="truncate text-xs text-muted-foreground">{a.provider}/{a.model_name} · {a.preset ?? "custom"} · {a.intensity} · {timeAgo(a.created_at)}</p>
                               {running && total > 0 && <div className="mt-1.5 max-w-52"><Progress value={Math.round((finished / total) * 100)} className="h-1" /></div>}
                             </div>
-                            <div className="flex shrink-0 items-center gap-3">
+                            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 sm:gap-3">
                               <StatusBadge status={a.status} />
-                              <div className="w-14 text-right">
+                              <div className="w-16 text-right">
                                 <p className={cn("text-sm font-semibold tabular-nums", scoreColor(a.score?.overall))}>{a.score?.overall ?? "—"}</p>
                                 <p className="text-xs text-muted-foreground">{a.score ? `${a.score.failed} findings` : total ? `${finished}/${total}` : "pending"}</p>
                               </div>
@@ -214,8 +214,8 @@ export default function Dashboard() {
                   <ul className="divide-y">
                     {d.data.recent.vulnerabilities.slice(0, 3).map((v: any) => (
                       <li key={v.id}>
-                        <Link href={`/vulnerabilities/${v.id}`} className="flex items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0 hover:text-primary">
-                          <div className="min-w-0">
+                                                    <Link href={`/vulnerabilities/${v.id}`} className="flex items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0 hover:text-primary">
+                          <div className="min-w-0 flex-1">
                             <p className="truncate text-sm font-medium">{v.title}</p>
                             <p className="truncate font-mono text-xs text-muted-foreground">{v.finding_id} · {timeAgo(v.detected_at)}</p>
                           </div>

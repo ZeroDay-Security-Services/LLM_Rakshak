@@ -21,7 +21,7 @@ const buttonVariants = cva(
         destructive: "bg-danger text-white hover:bg-danger/90",
         link: "text-primary underline-offset-4 hover:underline",
       },
-      size: { default: "h-10 px-4", sm: "h-9 px-3 text-[0.8125rem]", lg: "h-12 px-6 text-base", icon: "h-10 w-10" },
+      size: { default: "h-11 px-4", sm: "h-9 px-3 text-[0.8125rem]", lg: "h-12 px-6 text-base", icon: "h-10 w-10" },
     },
     defaultVariants: { variant: "default", size: "default" },
   },
@@ -52,52 +52,51 @@ export const CardDescription = ({ className, ...p }: React.HTMLAttributes<HTMLPa
 export const CardContent = ({ className, ...p }: React.HTMLAttributes<HTMLDivElement>) => <div className={cn("p-5 pt-2 sm:p-6 sm:pt-2", className)} {...p} />;
 export const CardFooter = ({ className, ...p }: React.HTMLAttributes<HTMLDivElement>) => <div className={cn("flex items-center gap-3 border-t px-5 py-4 sm:px-6", className)} {...p} />;
 
+// One control surface for every text-like field: same height, radius, padding,
+// border, focus ring and invalid state. NumericField and PasswordField reuse it.
+const controlBase =
+  "flex w-full min-w-0 rounded-lg border border-input bg-background/60 px-3 text-base text-foreground shadow-sm transition-colors placeholder:text-muted-foreground/70 hover:border-border focus-visible:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50 read-only:opacity-80 aria-[invalid=true]:border-danger";
+
 export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(({ className, ...p }, ref) => (
-  <input
-    ref={ref}
-    className={cn(
-      "flex h-10 w-full rounded-lg border border-input bg-transparent px-3 py-2 text-base shadow-sm transition-colors placeholder:text-muted-foreground/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-danger",
-      className,
-    )}
-    {...p}
-  />
+  <input ref={ref} className={cn(controlBase, "h-11 py-2", className)} {...p} />
 ));
 Input.displayName = "Input";
 
 export const Textarea = React.forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttributes<HTMLTextAreaElement>>(({ className, ...p }, ref) => (
-  <textarea
-    ref={ref}
-    className={cn(
-      "flex min-h-[96px] w-full rounded-lg border border-input bg-transparent px-3 py-2 text-base shadow-sm placeholder:text-muted-foreground/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50",
-      className,
-    )}
-    {...p}
-  />
+  <textarea ref={ref} className={cn(controlBase, "min-h-[104px] py-2.5 leading-[1.5]", className)} {...p} />
 ));
 Textarea.displayName = "Textarea";
 
 export const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttributes<HTMLSelectElement>>(({ className, ...p }, ref) => (
-  <select
+  <select ref={ref} className={cn(controlBase, "select-chevron h-11 cursor-pointer appearance-none bg-card py-2 pr-10", className)} {...p} />
+));
+Select.displayName = "Select";
+
+export const FileInput = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(({ className, ...p }, ref) => (
+  <input
     ref={ref}
+    type="file"
     className={cn(
-      "flex h-10 w-full rounded-lg border border-input bg-card px-3 py-2 text-base shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50",
+      "flex w-full min-w-0 cursor-pointer rounded-lg border border-input bg-background/60 text-sm text-muted-foreground shadow-sm transition-colors file:mr-3 file:h-11 file:cursor-pointer file:rounded-l-lg file:border-0 file:border-r file:border-input file:bg-secondary file:px-4 file:text-sm file:font-medium file:text-foreground hover:border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-danger",
       className,
     )}
     {...p}
   />
 ));
-Select.displayName = "Select";
+FileInput.displayName = "FileInput";
 
 export const Label = ({ className, ...p }: React.ComponentProps<typeof LabelP.Root>) => (
   <LabelP.Root className={cn("text-sm font-medium text-foreground", className)} {...p} />
 );
 
-export function Field({ label, hint, error, htmlFor, action, children }: { label: string; hint?: string; error?: string; htmlFor?: string; action?: React.ReactNode; children: React.ReactNode }) {
+export function Field({ label, hint, error, htmlFor, action, required, suffix, children }: { label: string; hint?: string; error?: string; htmlFor?: string; action?: React.ReactNode; required?: boolean; suffix?: React.ReactNode; children: React.ReactNode }) {
   const autoId = React.useId();
   const id = htmlFor ?? autoId;
   let child = children;
+  let isRequired = required;
   if (React.isValidElement(children)) {
     const props: any = children.props;
+    if (props.required) isRequired = true;
     const describedBy = [error ? `${id}-error` : hint ? `${id}-hint` : null, props["aria-describedby"]].filter(Boolean).join(" ") || undefined;
     child = React.cloneElement(children as React.ReactElement<any>, {
       id: props.id ?? id,
@@ -106,14 +105,27 @@ export function Field({ label, hint, error, htmlFor, action, children }: { label
     });
   }
   return (
-    <div className="min-w-0 space-y-1.5">
-      <div className="flex items-center justify-between gap-2">
-        <Label htmlFor={htmlFor ?? id}>{label}</Label>
+    <div className="min-w-0 space-y-2">
+      <div className="flex min-h-[21px] items-center justify-between gap-2">
+        <Label htmlFor={htmlFor ?? id} className="leading-none">
+          {label}
+          {isRequired && <span aria-hidden className="ml-0.5 text-danger">*</span>}
+          {isRequired && <span className="sr-only"> (required)</span>}
+        </Label>
         {action}
       </div>
-      {child}
-      {hint && !error && <p id={`${id}-hint`} className="text-xs leading-relaxed text-muted-foreground">{hint}</p>}
-      {error && <p id={`${id}-error`} className="text-[13px] font-medium leading-relaxed text-danger" role="alert">{error}</p>}
+      {suffix ? (
+        <div className="relative">
+          {child}
+          <span aria-hidden className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[13px] leading-none text-muted-foreground">
+            {suffix}
+          </span>
+        </div>
+      ) : (
+        child
+      )}
+      {hint && !error && <p id={`${id}-hint`} className="line-clamp-2 min-h-[39px] text-[13px] leading-[1.5] text-muted-foreground">{hint}</p>}
+      {error && <p id={`${id}-error`} className="min-h-[39px] text-[13px] font-medium leading-[1.5] text-danger" role="alert">{error}</p>}
     </div>
   );
 }
@@ -121,12 +133,12 @@ export function Field({ label, hint, error, htmlFor, action, children }: { label
 export const Switch = ({ className, ...p }: React.ComponentProps<typeof SwitchP.Root>) => (
   <SwitchP.Root
     className={cn(
-      "peer inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-[state=checked]:bg-primary data-[state=unchecked]:bg-input",
+      "peer inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-[state=checked]:bg-primary data-[state=unchecked]:bg-input",
       className,
     )}
     {...p}
   >
-    <SwitchP.Thumb className="pointer-events-none block h-4 w-4 rounded-full bg-white shadow transition-transform data-[state=checked]:translate-x-4 data-[state=unchecked]:translate-x-0" />
+    <SwitchP.Thumb className="pointer-events-none block h-5 w-5 rounded-full bg-white shadow transition-transform data-[state=checked]:translate-x-5 data-[state=unchecked]:translate-x-0" />
   </SwitchP.Root>
 );
 

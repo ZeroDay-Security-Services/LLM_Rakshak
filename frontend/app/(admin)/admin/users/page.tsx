@@ -2,15 +2,16 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Badge, Button, Card, Dialog, DialogContent, Input, Select, Skeleton, Table, Td, Th, Tr } from "@/components/ui/primitives";
+import { NumericField } from "@/components/numeric-field";
 import { ConfirmDialog, PageHeader, Pagination, StatusBadge, TableSkeleton } from "@/components/shared";
 import { api, ApiError } from "@/lib/api";
 import { useApi, useDebounced } from "@/lib/hooks";
 import { useAuth } from "@/lib/auth";
-import { fmtDate, fmtDay } from "@/lib/utils";
+import { cleanLine, fmtDate, fmtDay, wholeNumber } from "@/lib/utils";
 
 const ROLES = ["super_admin", "admin", "researcher", "user", "viewer"];
 export default function AdminUsers() {
-  const { can, me } = useAuth(); const [q, setQ] = useState(""); const [role, setRole] = useState(""); const [active, setActive] = useState(""); const [page, setPage] = useState(1); const dq = useDebounced(q);
+  const { can, me } = useAuth(); const [q, setQ] = useState(""); const [role, setRole] = useState(""); const [active, setActive] = useState(""); const [page, setPage] = useState(1); const dq = useDebounced(cleanLine(q));
   const d = useApi<any>("/admin/users", { q: dq, role, active, page, size: 20 }); const [sel, setSel] = useState<string | null>(null); const [confirm, setConfirm] = useState<any>(null);
   const detail = useApi<any>(sel ? `/admin/users/${sel}` : null);
   const patch = async (id: string, body: any, ok: string) => { try { await api(`/admin/users/${id}`, { method: "PATCH", body }); toast.success(ok); d.reload(); detail.reload(); } catch (e) { toast.error((e as ApiError).message); } };
@@ -32,6 +33,9 @@ export default function AdminUsers() {
 }
 function SeatsSetter({ id, current, onDone }: { id: string; current?: number | null; onDone: () => void }) {
   const [members, setMembers] = useState(String(current ?? 1));
-  return <div className="flex items-end gap-2 border-t pt-3"><div className="flex-1"><p className="mb-1 text-xs text-muted-foreground">Member-seat limit for this workspace</p><Input type="number" min={1} max={10000} value={members} onChange={(e) => setMembers(e.target.value)} aria-label="Member-seat limit" /></div>
-    <Button variant="outline" onClick={async () => { try { await api(`/admin/users/${id}/seats`, { method: "PUT", body: { members: Number(members) } }); toast.success("Seat limit updated"); onDone(); } catch (e) { toast.error((e as ApiError).message); } }}>Apply</Button></div>;
+  const seats = wholeNumber(members, 1, 10000);
+  return <div className="space-y-3 border-t pt-3">
+    <NumericField label="Member-seat limit for this workspace" value={members} onChange={setMembers} min={1} max={10000} required />
+    <Button variant="outline" disabled={seats === null} onClick={async () => { if (seats === null) return; try { await api(`/admin/users/${id}/seats`, { method: "PUT", body: { members: seats } }); toast.success("Seat limit updated"); onDone(); } catch (e) { toast.error((e as ApiError).message); } }}>Apply</Button>
+  </div>;
 }

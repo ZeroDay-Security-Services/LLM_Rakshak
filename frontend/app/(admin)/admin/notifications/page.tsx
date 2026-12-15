@@ -4,10 +4,11 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Bell, CheckCheck, Megaphone, Search, Send, Users } from "lucide-react";
 import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Field, Input, Label, Select, Table, Td, Textarea, Th, Tr } from "@/components/ui/primitives";
+import { NumericField } from "@/components/numeric-field";
 import { ConfirmDialog, EmptyState, PageHeader, Pagination, TableSkeleton } from "@/components/shared";
 import { api, ApiError } from "@/lib/api";
 import { useApi, useDebounced } from "@/lib/hooks";
-import { cn, fmtDate } from "@/lib/utils";
+import { cleanLine, cleanText, cn, fmtDate, wholeNumber } from "@/lib/utils";
 
 const ROLES = ["super_admin", "admin", "researcher", "user", "viewer"];
 const LEVELS = [
@@ -16,7 +17,7 @@ const LEVELS = [
   { value: "warning", label: "Warning" },
   { value: "critical", label: "Critical" },
 ];
-const EMPTY = { title: "", body: "", link: "", level: "info", audience: "all", role: "user", expires_days: 30 };
+const EMPTY = { title: "", body: "", link: "", level: "info", audience: "all", role: "user", expires_days: "30" as string | number };
 
 const roleLabel = (r: string) => r.replace(/_/g, " ");
 const levelVariant = (level: string): "danger" | "warning" | "success" | "primary" =>
@@ -32,16 +33,18 @@ function audienceLabel(b: any) {
 export default function AdminNotifications() {
   const [f, setF] = useState({ ...EMPTY });
   const [q, setQ] = useState("");
-  const dq = useDebounced(q, 250);
+  const dq = useDebounced(cleanLine(q), 250);
   const [selected, setSelected] = useState<any>(null);
   const [confirm, setConfirm] = useState(false);
   const [page, setPage] = useState(1);
   const history = useApi<any>("/admin/notifications", { page, size: 20 });
   const results = useApi<any>(f.audience === "user" && !selected && dq.trim().length >= 2 ? "/admin/users" : null, { q: dq, size: 8, active: true });
 
+  const expiresDays = wholeNumber(f.expires_days, 1, 365);
   const canSend =
-    f.title.trim().length > 0 &&
-    f.body.trim().length > 0 &&
+    cleanLine(f.title).length > 0 &&
+    cleanText(f.body).length > 0 &&
+    expiresDays !== null &&
     (f.audience !== "user" || !!selected) &&
     (f.audience !== "role" || !!f.role);
 
@@ -58,13 +61,14 @@ export default function AdminNotifications() {
 
   const send = async () => {
     try {
+      if (expiresDays === null) return;
       const body: any = {
-        title: f.title.trim(),
-        body: f.body.trim(),
-        link: f.link.trim() || null,
+        title: cleanLine(f.title),
+        body: cleanText(f.body),
+        link: cleanLine(f.link) || null,
         level: f.level,
         audience: f.audience,
-        expires_days: Number(f.expires_days),
+        expires_days: expiresDays,
       };
       if (f.audience === "role") body.role = f.role;
       if (f.audience === "user") body.user_id = selected.id;
@@ -193,12 +197,17 @@ export default function AdminNotifications() {
               </div>
             )}
 
-            <Field label="Expires after" htmlFor="notif-expiry" hint="The notification is removed from user inboxes after this many days.">
-              <div className="flex items-center gap-2">
-                <Input id="notif-expiry" type="number" min={1} max={365} value={f.expires_days} onChange={(e) => set({ expires_days: Number(e.target.value) })} className="w-28" />
-                <span className="text-sm text-muted-foreground">days</span>
-              </div>
-            </Field>
+            <NumericField
+              label="Expires after"
+              id="notif-expiry"
+              value={String(f.expires_days ?? "")}
+              onChange={(v) => set({ expires_days: v })}
+              min={1}
+              max={365}
+              unit="days"
+              hint="Removed from user inboxes after this many days."
+              required
+            />
 
             <div className="flex flex-wrap items-center gap-2 border-t pt-4">
               <Button disabled={!canSend} onClick={() => setConfirm(true)}>

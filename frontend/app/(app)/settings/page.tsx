@@ -23,12 +23,13 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/ui/primitives";
+import { NumericField } from "@/components/numeric-field";
 import { ConfirmDialog, ErrorNote, PageHeader, StatusBadge } from "@/components/shared";
 import { PasswordField, pwRules } from "@/components/password-field";
 import { api, ApiError } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { useAuth } from "@/lib/auth";
-import { fmtDate } from "@/lib/utils";
+import { cleanLine, fmtDate, wholeNumber } from "@/lib/utils";
 
 export default function Page() {
   return (
@@ -78,7 +79,7 @@ function Profile() {
     e.preventDefault();
     setBusy(true);
     try {
-      await api("/profile", { method: "PATCH", body: f });
+      await api("/profile", { method: "PATCH", body: { name: cleanLine(f.name), organization: cleanLine(f.organization), job_title: cleanLine(f.job_title) } });
       toast.success("Profile saved");
       reload();
     } catch (x) {
@@ -169,7 +170,7 @@ function ApiKeys() {
     setBusy(true);
     setErr(null);
     try {
-      await api(`/credentials/${edit}`, { method: "PUT", body: { api_key: f.api_key, endpoint: f.endpoint || undefined, auth_header: f.auth_header || undefined, auth_scheme: f.auth_scheme || undefined } });
+      await api(`/credentials/${edit}`, { method: "PUT", body: { api_key: cleanLine(f.api_key), endpoint: cleanLine(f.endpoint) || undefined, auth_header: cleanLine(f.auth_header) || undefined, auth_scheme: cleanLine(f.auth_scheme) || undefined } });
       toast.success("Credential saved (encrypted)");
       setEdit(null);
       setF({ api_key: "", endpoint: "", auth_header: "", auth_scheme: "" });
@@ -248,7 +249,7 @@ function ApiKeys() {
             )}
             <div className="flex justify-end gap-2 pt-1">
               <Button variant="outline" onClick={() => setEdit(null)}>Cancel</Button>
-              <Button loading={busy} disabled={f.api_key.length < 8} onClick={save}>Save key</Button>
+              <Button loading={busy} disabled={cleanLine(f.api_key).length < 8} onClick={save}>Save key</Button>
             </div>
           </div>
         </DialogContent>
@@ -287,9 +288,11 @@ function Prefs() {
   const p = d.data;
   const set = (patch: any) => d.setData({ ...p, ...patch });
   async function save() {
+    const maxReq = wholeNumber(p.default_assessment.max_requests, 10, 5000);
+    if (maxReq === null) { toast.error("Max requests must be a whole number from 10 to 5,000."); return; }
     setBusy(true);
     try {
-      await api("/preferences", { method: "PUT", body: p });
+      await api("/preferences", { method: "PUT", body: { ...p, timezone: cleanLine(p.timezone), default_assessment: { ...p.default_assessment, max_requests: maxReq } } });
       toast.success("Preferences saved");
       reload();
     } catch (e) {
@@ -313,7 +316,7 @@ function Prefs() {
             <CardHeader><CardTitle>Default assessment configuration</CardTitle><CardDescription>Pre-fills the new assessment form.</CardDescription></CardHeader>
             <CardContent className="grid gap-4 sm:grid-cols-2">
               <Field label="Intensity" htmlFor="pref-intensity"><Select id="pref-intensity" value={p.default_assessment.intensity} onChange={(e) => set({ default_assessment: { ...p.default_assessment, intensity: e.target.value } })}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></Select></Field>
-              <Field label="Max requests" htmlFor="pref-requests"><Input id="pref-requests" type="number" min={10} max={5000} value={p.default_assessment.max_requests} onChange={(e) => set({ default_assessment: { ...p.default_assessment, max_requests: Number(e.target.value) } })} /></Field>
+              <NumericField label="Max requests" id="pref-requests" value={String(p.default_assessment.max_requests ?? "")} onChange={(v) => set({ default_assessment: { ...p.default_assessment, max_requests: v } })} min={10} max={5000} unit="requests" required />
             </CardContent>
           </Card>
         </div>

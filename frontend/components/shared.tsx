@@ -29,7 +29,7 @@ export function PageHeader({ title, description, crumbs = [], actions }: { title
       )}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">{title}</h1>
+          <h1 className="break-words text-2xl font-semibold tracking-tight md:text-3xl">{title}</h1>
           {description && <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-muted-foreground md:text-base">{description}</p>}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -78,8 +78,8 @@ export function StatCard({ label, value, hint, icon: Icon, tone, className }: { 
     <Card className={cn("relative overflow-hidden p-5 transition-colors hover:border-border", className)}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[13px] font-medium text-muted-foreground">{label}</p>
-          <p className={cn("mt-2 text-3xl font-semibold tabular-nums tracking-tight", tone)}>{value}</p>
+          <p className="break-words text-[13px] font-medium text-muted-foreground">{label}</p>
+          <p className={cn("mt-2 break-words text-3xl font-semibold leading-tight tabular-nums tracking-tight", tone)}>{value}</p>
         </div>
         {Icon && <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border", tile)}><Icon className="h-4 w-4" aria-hidden /></span>}
       </div>
@@ -94,7 +94,7 @@ export function SeverityBadge({ severity }: { severity: string }) {
   const Icon = SEV_ICON[severity] ?? Info;
   const label = severity === "info" ? "informational" : severity;
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium capitalize" style={{ borderColor: color + "55", color, background: color + "14" }}>
+    <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-medium capitalize" style={{ borderColor: color + "55", color, background: color + "14" }}>
       <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
       <span className="sr-only">Severity:</span>{label}
     </span>
@@ -124,7 +124,7 @@ const STATUS_TONE: Record<string, string> = {
 export function StatusBadge({ status }: { status: string }) {
   const label = status === "skipped" ? "not tested" : status.replace(/_/g, " ");
   return (
-    <span className={cn("inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium capitalize", STATUS_TONE[status] ?? "text-muted-foreground border-border bg-muted")}>
+    <span className={cn("inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-medium capitalize", STATUS_TONE[status] ?? "text-muted-foreground border-border bg-muted")}>
       <span className="h-1.5 w-1.5 rounded-full bg-current opacity-70" aria-hidden />
       {label}
     </span>
@@ -190,9 +190,9 @@ export function ScoreRing({ score, size = 132, label }: { score: number | null |
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="hsl(var(--secondary))" strokeWidth="9" />
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth="9" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c - (c * v) / 100} style={{ transition: "stroke-dashoffset .8s" }} />
       </svg>
-      <div className="absolute text-center">
-        <div className="text-3xl font-semibold tabular-nums" style={{ color }}>{score ?? "—"}</div>
-        {label && <div className="text-xs uppercase tracking-wide text-muted-foreground">{label}</div>}
+      <div className="absolute inset-0 flex flex-col items-center justify-center px-2 text-center">
+        <div className="text-3xl font-semibold leading-none tabular-nums" style={{ color }}>{score ?? "—"}</div>
+        {label && <div className="mt-1 max-w-full truncate text-[10px] font-medium uppercase leading-tight tracking-wide text-muted-foreground">{label}</div>}
       </div>
     </div>
   );

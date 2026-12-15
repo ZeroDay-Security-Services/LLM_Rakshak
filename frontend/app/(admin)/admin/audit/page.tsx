@@ -6,10 +6,10 @@ import { Button, Card, Input, Table, Td, Th, Tr } from "@/components/ui/primitiv
 import { PageHeader, Pagination, TableSkeleton } from "@/components/shared";
 import { api } from "@/lib/api";
 import { useApi, useDebounced } from "@/lib/hooks";
-import { fmtDate } from "@/lib/utils";
+import { cleanLine, fmtDate } from "@/lib/utils";
 
 export default function Audit() {
-  const [action, setAction] = useState(""); const [actor, setActor] = useState(""); const [page, setPage] = useState(1); const da = useDebounced(action); const dr = useDebounced(actor);
+  const [action, setAction] = useState(""); const [actor, setActor] = useState(""); const [page, setPage] = useState(1); const da = useDebounced(cleanLine(action)); const dr = useDebounced(cleanLine(actor));
   const d = useApi<any>("/admin/audit", { action: da, actor: dr, page, size: 50 }); const [busy, setBusy] = useState(false);
   async function verify() { setBusy(true); try { const r = await api<any>("/admin/audit/verify"); r.ok ? toast.success(`Chain intact · ${r.checked} entries verified`) : toast.error(`Chain broken at entry #${r.broken_at_seq}`); } finally { setBusy(false); } }
   return <><PageHeader title="Audit logs" crumbs={[{ label: "Admin", href: "/admin" }, { label: "Audit logs" }]} description="Append-only, hash-chained records of authentication, administrative, lifecycle and configuration events." actions={<Button variant="outline" loading={busy} onClick={verify}><ShieldCheck className="h-4 w-4" />Verify integrity</Button>} />

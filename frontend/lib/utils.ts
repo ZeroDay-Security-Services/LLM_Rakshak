@@ -1,6 +1,18 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 export const cn = (...i: ClassValue[]) => twMerge(clsx(i));
+
+/** Trim the ends and collapse repeated spaces in a single-line value. */
+export const cleanLine = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
+/** Trim the ends of a multi-line value and keep its line breaks. */
+export const cleanText = (v: unknown) => String(v ?? "").replace(/\r\n/g, "\n").trim();
+/** Parse a whole number in a range. Return null for empty or invalid input. */
+export function wholeNumber(v: unknown, min: number, max: number): number | null {
+  const s = String(v ?? "").trim();
+  if (!/^\d+$/.test(s)) return null;
+  const n = Number(s);
+  return n >= min && n <= max ? n : null;
+}
 export const SEVERITIES = ["critical", "high", "medium", "low", "info"] as const;
 export const SEV_COLOR: Record<string, string> = { critical: "#ef4444", high: "#f97316", medium: "#f59e0b", low: "#3b82f6", info: "#64748b" };
 export const CATEGORY_LABELS: Record<string, string> = {

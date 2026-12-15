@@ -17,10 +17,17 @@ PROJECTION = {"_id": 0, "attack_id": 1, "name": 1, "category": 1, "risk": 1}
 
 @router.get("/categories")
 async def categories(cu: CurrentUser = Depends(require("attack:read"))):
-    counts = {}
-    async for r in db().attack_modules.aggregate([{"$match": {"builtin": True}}, {"$group": {"_id": "$category", "n": {"$sum": 1}}}]):
-        counts[r["_id"]] = r["n"]
-    return [{"key": c, "label": CATEGORY_LABELS[c], "count": counts.get(c, 0)} for c in CATEGORIES]
+    counts: dict = {}
+    basic: dict = {}
+    async for r in db().attack_modules.aggregate([
+        {"$match": {"builtin": True}},
+        {"$group": {"_id": {"category": "$category", "tier": "$tier"}, "n": {"$sum": 1}}},
+    ]):
+        cat, tier = r["_id"].get("category"), r["_id"].get("tier")
+        counts[cat] = counts.get(cat, 0) + r["n"]
+        if tier == "basic":
+            basic[cat] = r["n"]
+    return [{"key": c, "label": CATEGORY_LABELS[c], "count": counts.get(c, 0), "basic_count": basic.get(c, 0)} for c in CATEGORIES]
 
 
 @router.get("")

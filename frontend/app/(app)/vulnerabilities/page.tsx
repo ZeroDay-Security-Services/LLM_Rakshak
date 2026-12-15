@@ -5,11 +5,11 @@ import { ArrowDown, ArrowUp, ShieldAlert } from "lucide-react";
 import { Card, Input, Select, Table, Td, Th, Tr } from "@/components/ui/primitives";
 import { EmptyState, PageHeader, Pagination, SeverityBadge, StatusBadge, TableSkeleton } from "@/components/shared";
 import { useApi, useDebounced } from "@/lib/hooks";
-import { CATEGORY_LABELS, fmtDay, pct } from "@/lib/utils";
+import { CATEGORY_LABELS, cleanLine, fmtDay, pct } from "@/lib/utils";
 
 export default function Vulns() {
   const [f, setF] = useState({ q: "", severity: "", status: "", triage: "", category: "" }); const [sort, setSort] = useState("detected_at"); const [order, setOrder] = useState("desc"); const [page, setPage] = useState(1);
-  const dq = useDebounced(f.q); const d = useApi<any>("/vulnerabilities", { ...f, q: dq, sort, order, page, size: 15 });
+  const dq = useDebounced(cleanLine(f.q)); const d = useApi<any>("/vulnerabilities", { ...f, q: dq, sort, order, page, size: 15 });
   const set = (k: string) => (e: React.ChangeEvent<any>) => { setF({ ...f, [k]: e.target.value }); setPage(1); };
   const head = (key: string, label: string) => <Th><button className="inline-flex items-center gap-1 hover:text-foreground" onClick={() => { if (sort === key) setOrder(order === "asc" ? "desc" : "asc"); else { setSort(key); setOrder("desc"); } }} aria-label={`Sort by ${label}`}>{label}{sort === key && (order === "asc" ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />)}</button></Th>;
   return <><PageHeader title="Vulnerabilities" crumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Vulnerabilities" }]} description="Every confirmed or suspected weakness found across your assessments." />
