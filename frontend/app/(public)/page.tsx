@@ -94,7 +94,7 @@ export default function Home() {
                 </Button>
               </div>
               <ul className="mt-7 flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">
-                {["84 attack modules", "10 security categories", "MIT licensed"].map((t) => (
+                {["84 attack modules", "10 security categories", "Evidence-aware scoring"].map((t) => (
                   <li key={t} className="flex items-center gap-2"><Check className="h-4 w-4 text-success" aria-hidden />{t}</li>
                 ))}
               </ul>
@@ -291,10 +291,6 @@ export default function Home() {
             </p>
 
             <dl className="mt-8 grid gap-3 sm:grid-cols-2">
-              <div className="rounded-lg border bg-card p-4">
-                <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">License</dt>
-                <dd className="mt-1.5 text-sm font-medium">MIT</dd>
-              </div>
               <div className="rounded-lg border bg-card p-4">
                 <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Stack</dt>
                 <dd className="mt-1.5 text-sm font-medium">FastAPI · MongoDB · Redis · Next.js 16</dd>
